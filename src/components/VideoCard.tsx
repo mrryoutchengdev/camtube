@@ -8,6 +8,7 @@ interface VideoCardProps {
   lang: Language;
   video: YouTubeVideo;
   isInWatchLater: boolean;
+  animationIndex?: number;
   onSelect: (video: YouTubeVideo) => void;
   onToggleWatchLater: (video: YouTubeVideo) => void;
   onOpenPlaylistModal: (video: YouTubeVideo) => void;
@@ -18,6 +19,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   lang,
   video,
   isInWatchLater,
+  animationIndex,
   onSelect,
   onToggleWatchLater,
   onOpenPlaylistModal,
@@ -45,9 +47,14 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     video.viewCount > 0 ? `${formatCompactNumber(video.viewCount)} ${copy.views}` : null;
   const metaParts = [video.channelTitle, viewsText, timeAgo].filter(Boolean);
   const initial = (video.channelTitle || 'K').trim().slice(0, 1).toUpperCase();
+  const staggerMs =
+    typeof animationIndex === 'number' ? Math.min(animationIndex * 28, 224) : undefined;
 
   return (
-    <article className="group flex flex-col">
+    <article
+      style={staggerMs !== undefined ? { animationDelay: `${staggerMs}ms` } : undefined}
+      className={`group flex flex-col${staggerMs !== undefined ? ' animate-video-card-in' : ''}`}
+    >
       {/* Full-width edge-to-edge thumbnail on mobile, rounded-xl on tablet/desktop */}
       <button
         type="button"

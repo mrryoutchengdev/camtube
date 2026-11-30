@@ -5,6 +5,7 @@ import {
   Check,
   Clock,
   ListPlus,
+  PictureInPicture2,
   Send,
   Share2,
   ShieldCheck,
@@ -26,11 +27,13 @@ import type {
   VideoCommentRecord,
   YouTubeVideo,
 } from '../types.ts';
+import { Miniplayer } from './Miniplayer.tsx';
 import { VideoThumbnail } from './VideoThumbnail.tsx';
 
 interface VideoPlayerViewProps {
   lang: Language;
   video: YouTubeVideo;
+  isMiniplayer: boolean;
   userKey: string;
   authorName: string;
   currentRating: RatingState;
@@ -40,6 +43,8 @@ interface VideoPlayerViewProps {
   autoPlay: boolean;
   onToggleAutoPlay: () => void;
   onBack: () => void;
+  onExpandFromMiniplayer: () => void;
+  onCloseMiniplayer: () => void;
   onSelectVideo: (video: YouTubeVideo) => void;
   onRate: (video: YouTubeVideo, nextRating: RatingState) => Promise<void>;
   onToggleSubscribe: (video: YouTubeVideo) => Promise<void>;
@@ -53,6 +58,7 @@ interface VideoPlayerViewProps {
 export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
   lang,
   video,
+  isMiniplayer,
   userKey,
   authorName,
   currentRating,
@@ -62,6 +68,8 @@ export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
   autoPlay,
   onToggleAutoPlay,
   onBack,
+  onExpandFromMiniplayer,
+  onCloseMiniplayer,
   onSelectVideo,
   onRate,
   onToggleSubscribe,
@@ -207,9 +215,13 @@ export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto pb-8">
-      {/* Desktop Back Bar */}
-      <div className="hidden lg:flex items-center justify-between px-6 pt-4 pb-2">
+    <div className={isMiniplayer ? 'contents' : 'w-full max-w-[1440px] mx-auto pb-8'}>
+      {/* Desktop Back & Miniplayer Bar */}
+      <div
+        className={
+          isMiniplayer ? 'hidden' : 'hidden lg:flex items-center justify-between px-6 pt-4 pb-2'
+        }
+      >
         <button
           type="button"
           onClick={onBack}
@@ -218,37 +230,66 @@ export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
           <ArrowLeft className="w-4 h-4" />
           <span>{copy.backToExplore}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-full bg-[#F2F2F2] dark:bg-[#272727] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F3F] text-xs font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] transition-colors cursor-pointer"
+        >
+          <PictureInPicture2 className="w-4 h-4" />
+          <span>{copy.minimizeToMiniplayer}</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:gap-6 lg:px-6 items-start">
+      <div
+        className={
+          isMiniplayer
+            ? 'contents'
+            : 'grid grid-cols-1 lg:grid-cols-12 lg:gap-6 lg:px-6 items-start'
+        }
+      >
         {/* Primary Watch Column */}
-        <div className="lg:col-span-8">
-          {/* Sticky 16:9 Player on Mobile, Rounded on Desktop */}
-          <div className="sticky top-14 lg:static z-20 w-full bg-black lg:rounded-2xl overflow-hidden shadow-md">
-            <div className="relative w-full aspect-video bg-black">
-              <iframe
-                key={`${video.id}-${shouldAutoPlayNow ? 'auto' : 'manual'}`}
-                src={embedUrl}
-                title={displayTitle}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                allowFullScreen
-                className="w-full h-full border-0"
-              />
-            </div>
-          </div>
+        <div className={isMiniplayer ? 'contents' : 'lg:col-span-8'}>
+          {/* Persistent 16:9 Player / Draggable Floating Miniplayer */}
+          <Miniplayer
+            lang={lang}
+            video={video}
+            isMiniplayer={isMiniplayer}
+            onExpand={onExpandFromMiniplayer}
+            onClose={onCloseMiniplayer}
+          >
+            <iframe
+              key={`${video.id}-${shouldAutoPlayNow ? 'auto' : 'manual'}`}
+              src={embedUrl}
+              title={displayTitle}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              className="w-full h-full border-0"
+            />
+          </Miniplayer>
 
           {/* Video Details, Channel Bar, Action Pills, Description & Comments */}
-          <div className="px-3.5 sm:px-5 lg:px-0 pt-3.5 space-y-4">
-            {/* Mobile Back + Title (Tap to expand description) */}
+          <div className={isMiniplayer ? 'hidden' : 'px-3.5 sm:px-5 lg:px-0 pt-3.5 space-y-4'}>
+            {/* Mobile Back + Minimize + Title (Tap to expand description) */}
             <div>
-              <button
-                type="button"
-                onClick={onBack}
-                className="lg:hidden inline-flex items-center gap-1.5 mb-2 text-xs font-medium text-[#606060] dark:text-[#AAAAAA] hover:text-[#0F0F0F] dark:hover:text-white cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{copy.backToExplore}</span>
-              </button>
+              <div className="lg:hidden flex items-center justify-between gap-2 mb-2">
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-[#606060] dark:text-[#AAAAAA] hover:text-[#0F0F0F] dark:hover:text-white cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{copy.backToExplore}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-full bg-[#F2F2F2] dark:bg-[#272727] text-xs font-medium text-[#0F0F0F] dark:text-[#F1F1F1] cursor-pointer"
+                >
+                  <PictureInPicture2 className="w-3.5 h-3.5" />
+                  <span>{copy.minimizeToMiniplayer}</span>
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -546,7 +587,11 @@ export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
         </div>
 
         {/* Up Next / Recommended Videos Sidebar */}
-        <aside className="lg:col-span-4 px-3.5 sm:px-5 lg:px-0 mt-6 lg:mt-0 space-y-3">
+        <aside
+          className={
+            isMiniplayer ? 'hidden' : 'lg:col-span-4 px-3.5 sm:px-5 lg:px-0 mt-6 lg:mt-0 space-y-3'
+          }
+        >
           <h2 className="text-base font-bold text-[#0F0F0F] dark:text-[#F1F1F1]">{copy.upNext}</h2>
           <div className="space-y-3">
             {upNextList.map((item) => {

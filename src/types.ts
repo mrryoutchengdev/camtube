@@ -39,6 +39,16 @@ export interface YouTubeVideo {
   tags: string[];
 }
 
+export interface YouTubeChannelResult {
+  channelId: string;
+  title: string;
+  handle?: string;
+  avatarUrl: string;
+  subscriberCount: string;
+  description: string;
+  uploadsPlaylistId: string;
+}
+
 export interface QuotaBucketStatus {
   bucket: QuotaBucketName;
   labelEn: string;
@@ -58,7 +68,7 @@ export interface ServerQuotaLog {
   unitsUsed: number;
   cacheHit: boolean;
   timestamp: string;
-  source: 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
+  source: 'youtube_api_v3' | 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
 }
 
 export interface QuotaSummaryResponse {
@@ -78,6 +88,14 @@ export interface QuotaSummaryResponse {
     estimatedUnitsSaved: number;
   };
   recentLogs: ServerQuotaLog[];
+}
+
+export interface AdminStatusResponse {
+  isAdmin: boolean;
+  adminEmail: string;
+  youtubeApiKeyConfigured: boolean;
+  mode: 'youtube_api_v3' | 'rss_oembed_fallback';
+  quota: QuotaSummaryResponse;
 }
 
 export interface WatchHistoryRecord {

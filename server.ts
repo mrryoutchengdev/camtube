@@ -5,11 +5,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
+import { getAdminEmail, requireAdminAuth, type AdminAuthedRequest } from './src/server/adminAuth.ts';
 import { normalizeSearchQuery, ytCache } from './src/server/cache.ts';
 import { VERIFIED_YOUTUBE_CATALOG } from './src/server/catalog.ts';
 import { encryptToken } from './src/server/crypto.ts';
 import { getOrCreateAppSecret, sqliteDb } from './src/server/db.ts';
 import { quotaManager } from './src/server/quota.ts';
+import {
+  fetchChannelUploadsWithAdminKey,
+  fetchShortsWithAdminKey,
+  fetchVideosBatchWithAdminKey,
+  hasAdminYouTubeApiKey,
+  searchYouTubeWithAdminKey,
+} from './src/server/youtubeApi.ts';
 import {
   extractYouTubeChannelId,
   extractYouTubeVideoId,
@@ -18,6 +26,12 @@ import {
   getAutoFetchedShorts,
   getAutoFetchedYouTubeVideos,
 } from './src/server/youtubeFeeds.ts';
+import {
+  fetchFreshRandomShorts,
+  fetchFreshRandomYouTubeFeed,
+  searchLiveYouTube,
+  shuffleVideos,
+} from './src/server/youtubeSearch.ts';
 import type {
   PlaylistItemRecord,
   PlaylistRecord,
@@ -29,6 +43,7 @@ import type {
   VideoInteractionRecord,
   WatchHistoryRecord,
   WatchLaterRecord,
+  YouTubeChannelResult,
   YouTubeVideo,
 } from './src/types.ts';
 
@@ -257,26 +272,59 @@ async function startServer() {
 
   // Health endpoint
   app.get('/api/health', (_req, res) => {
+    const adminApiConfigured = hasAdminYouTubeApiKey();
     res.json({
       ok: true,
       service: 'camtube-api-gateway',
       storage: 'sqlite',
-      youtubeSource: 'no-key-rss-oembed',
+      youtubeSource: adminApiConfigured ? 'admin-youtube-api-v3' : 'no-key-rss-oembed',
+      adminApiConfigured,
     });
   });
 
-  // Zero-Key YouTube Shorts Feed
-  app.get('/api/youtube/shorts', async (_req, res) => {
+  // Global YouTube Shorts Feed (Fresh, recent & randomized on every pull-to-refresh)
+  app.get('/api/youtube/shorts', async (req, res) => {
     try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const cacheKey = 'yt:shorts:feed:v3';
+      if (!forceRefresh) {
+        const cached = ytCache.get<YouTubeVideo[]>(cacheKey);
+        if (cached && cached.value.length > 0) {
+          return res.json({ items: shuffleVideos(cached.value), cacheHit: true });
+        }
+      }
+
+      const breakerTripped = quotaManager.isCircuitBreakerTripped('search_list');
+      if (hasAdminYouTubeApiKey() && !breakerTripped) {
+        const apiShorts = await fetchShortsWithAdminKey();
+        if (apiShorts && apiShorts.length > 0) {
+          ytCache.set(cacheKey, apiShorts, 900, 100);
+          quotaManager.recordUsage({
+            bucketName: 'search_list',
+            endpoint: 'youtube.v3.shorts',
+            unitsUsed: 1,
+            cacheHit: false,
+            source: 'youtube_api_v3',
+          });
+          return res.json({ items: shuffleVideos(apiShorts), source: 'youtube_api_v3', cacheHit: false });
+        }
+      }
+
+      const liveShorts = await fetchFreshRandomShorts(forceRefresh);
+      if (liveShorts.length > 0) {
+        ytCache.set(cacheKey, liveShorts, 600, 1);
+        return res.json({ items: liveShorts, source: 'youtube_auto_feed', cacheHit: false });
+      }
+
       const items = await getAutoFetchedShorts();
-      return res.json({ items });
+      return res.json({ items: shuffleVideos(items), source: 'youtube_auto_feed', cacheHit: false });
     } catch {
       return res.status(500).json({ error: 'Failed loading Shorts feed.' });
     }
   });
 
   // =========================================================================
-  // Zero-Key YouTube Discovery & Metadata Proxy (Official RSS + oEmbed + SQLite Cache)
+  // Full Real YouTube Search (Videos + Channels) & Fresh Randomized Home Feed
   // =========================================================================
   app.get('/api/youtube/search', async (req, res) => {
     const rateCheck = quotaManager.checkRateLimit(getClientRateKey(req));
@@ -293,135 +341,236 @@ async function startServer() {
       ? (rawCategory as VideoCategory)
       : 'all';
     const pageToken = typeof req.query.pageToken === 'string' ? req.query.pageToken.slice(0, 64) : 'first';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const rawExclude = typeof req.query.exclude === 'string' ? req.query.exclude : '';
+    const excludeSet = new Set(
+      rawExclude
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => /^[a-zA-Z0-9_-]{6,32}$/.test(id))
+        .slice(0, 60)
+    );
 
-    // 1. Direct YouTube Video URL or 11-char Video ID -> official YouTube oEmbed (0 API key)
+    // 1. Direct YouTube Video URL or 11-char Video ID -> Admin YouTube API v3 first, then oEmbed fallback
     const directVideoId = extractYouTubeVideoId(rawQuery);
     if (directVideoId) {
-      const video = await fetchVideoViaOEmbed(directVideoId);
-      if (video) {
+      let directVideo: YouTubeVideo | null = null;
+      let directSource: 'youtube_api_v3' | 'youtube_auto_feed' = 'youtube_auto_feed';
+
+      if (hasAdminYouTubeApiKey() && !quotaManager.isCircuitBreakerTripped('general_units')) {
+        const apiVideos = await fetchVideosBatchWithAdminKey([directVideoId]);
+        if (apiVideos && apiVideos.length > 0) {
+          directVideo = apiVideos[0];
+          directSource = 'youtube_api_v3';
+        }
+      }
+      if (!directVideo) {
+        directVideo = await fetchVideoViaOEmbed(directVideoId);
+      }
+      if (directVideo) {
         const log = quotaManager.recordUsage({
           bucketName: 'general_units',
-          endpoint: `oembed (${directVideoId})`,
+          endpoint: `${directSource === 'youtube_api_v3' ? 'videos.list' : 'oembed'} (${directVideoId})`,
           unitsUsed: 1,
           cacheHit: false,
-          source: 'youtube_auto_feed',
+          source: directSource,
         });
         return res.json({
-          items: [video],
+          items: [directVideo],
+          channels: [],
           cacheHit: false,
           cacheKey: `yt:video:${directVideoId}`,
           circuitBreakerFallback: false,
-          source: 'youtube_auto_feed',
+          source: directSource,
           quotaLog: log,
         });
       }
     }
 
-    // 2. Direct YouTube Channel URL or Channel ID -> official YouTube Atom RSS feed (0 API key)
+    // 2. Direct YouTube Channel URL or Channel ID -> Admin YouTube API v3 first, then Atom RSS fallback
     const directChannelId = extractYouTubeChannelId(rawQuery);
     if (directChannelId) {
-      const channelVideos = await fetchChannelFeed(directChannelId);
+      let channelVideos: YouTubeVideo[] = [];
+      let channelSource: 'youtube_api_v3' | 'youtube_auto_feed' = 'youtube_auto_feed';
+
+      if (hasAdminYouTubeApiKey() && !quotaManager.isCircuitBreakerTripped('general_units')) {
+        const apiChannelVideos = await fetchChannelUploadsWithAdminKey(directChannelId);
+        if (apiChannelVideos && apiChannelVideos.length > 0) {
+          channelVideos = apiChannelVideos;
+          channelSource = 'youtube_api_v3';
+        }
+      }
+      if (channelVideos.length === 0) {
+        channelVideos = await fetchChannelFeed(directChannelId);
+      }
+
       const log = quotaManager.recordUsage({
         bucketName: 'general_units',
-        endpoint: `channel.feed (${directChannelId.slice(0, 12)})`,
+        endpoint: `channel.uploads (${directChannelId.slice(0, 12)})`,
         unitsUsed: 1,
         cacheHit: false,
-        source: 'youtube_auto_feed',
+        source: channelSource,
       });
       return res.json({
         items: channelVideos,
+        channels: [],
         cacheHit: false,
         cacheKey: `yt:channel:${directChannelId}:uploads`,
         circuitBreakerFallback: false,
-        source: 'youtube_auto_feed',
+        source: channelSource,
         quotaLog: log,
       });
     }
 
     const normalizedQuery = normalizeSearchQuery(rawQuery);
-    const cacheKey = `yt:search:${normalizedQuery || '_home_'}:${category}:${pageToken}`;
+    const breakerTripped = quotaManager.isCircuitBreakerTripped('search_list');
 
-    const cached = ytCache.get<YouTubeVideo[]>(cacheKey);
-    if (cached) {
+    // =========================================================================
+    // 3A. EXPLICIT SEARCH QUERY -> Search ALL of real YouTube (Videos + Channels)
+    // =========================================================================
+    if (normalizedQuery) {
+      const searchCacheKey = `yt:live_search:v3:${normalizedQuery}:${pageToken}`;
+      if (!forceRefresh) {
+        const cached = ytCache.get<{ items: YouTubeVideo[]; channels: YouTubeChannelResult[] }>(
+          searchCacheKey
+        );
+        if (cached && (cached.value.items.length > 0 || cached.value.channels.length > 0)) {
+          const log = quotaManager.recordUsage({
+            bucketName: 'search_list',
+            endpoint: `search.list (${normalizedQuery})`,
+            unitsUsed: 0,
+            cacheHit: true,
+            source: 'cache',
+          });
+          return res.json({
+            items: cached.value.items,
+            channels: cached.value.channels,
+            cacheHit: true,
+            cacheKey: searchCacheKey,
+            circuitBreakerFallback: false,
+            source: 'cache',
+            quotaLog: log,
+          });
+        }
+      }
+
+      let items: YouTubeVideo[] = [];
+      let channels: YouTubeChannelResult[] = [];
+      let source: 'youtube_api_v3' | 'youtube_auto_feed' | 'fallback_catalog' = 'fallback_catalog';
+
+      if (!breakerTripped && hasAdminYouTubeApiKey()) {
+        const apiRes = await searchYouTubeWithAdminKey(rawQuery.trim(), 'all');
+        if (apiRes && (apiRes.videos.length > 0 || apiRes.channels.length > 0)) {
+          items = apiRes.videos;
+          channels = apiRes.channels;
+          source = 'youtube_api_v3';
+        }
+      }
+
+      if (!breakerTripped && items.length === 0) {
+        const liveRes = await searchLiveYouTube(rawQuery.trim(), {
+          recency: 'any',
+          category: 'all',
+          limit: 32,
+        });
+        if (liveRes.videos.length > 0 || liveRes.channels.length > 0) {
+          items = liveRes.videos;
+          channels = liveRes.channels;
+          source = 'youtube_auto_feed';
+        }
+      }
+
+      if (items.length === 0 && channels.length === 0) {
+        items = filterCatalog(normalizedQuery, 'all');
+      }
+
+      const cappedItems = items.slice(0, 36);
+      ytCache.set(searchCacheKey, { items: cappedItems, channels }, 10 * 60, source === 'youtube_api_v3' ? 100 : 1);
       const log = quotaManager.recordUsage({
         bucketName: 'search_list',
-        endpoint: `search.list (${normalizedQuery || category})`,
-        unitsUsed: 0,
-        cacheHit: true,
-        source: 'cache',
+        endpoint: `${source === 'youtube_api_v3' ? 'youtube.v3.search' : 'youtube.live.search'} (${normalizedQuery})`,
+        unitsUsed: breakerTripped ? 0 : 1,
+        cacheHit: breakerTripped,
+        source,
       });
+
       return res.json({
-        items: cached.value,
-        cacheHit: true,
-        cacheKey,
-        circuitBreakerFallback: false,
-        source: 'cache',
+        items: cappedItems,
+        channels,
+        cacheHit: false,
+        cacheKey: searchCacheKey,
+        circuitBreakerFallback: breakerTripped,
+        source,
         quotaLog: log,
       });
     }
 
-    const breakerTripped = quotaManager.isCircuitBreakerTripped('search_list');
-
-    // 3. Automatic Zero-API-Key Backend Fetch from Official YouTube Channel Atom Feeds
+    // =========================================================================
+    // 3B. HOME & CATEGORY FEED -> ONLY Fresh, Recent, Randomized YouTube Videos
+    // =========================================================================
+    const feedCacheKey = `yt:home_fresh:v3:${category}`;
     let items: YouTubeVideo[] = [];
-    let source: 'youtube_auto_feed' | 'fallback_catalog' = 'fallback_catalog';
+    let source: 'youtube_api_v3' | 'youtube_auto_feed' | 'fallback_catalog' = 'fallback_catalog';
 
-    if (!breakerTripped) {
-      const autoFeed = await getAutoFetchedYouTubeVideos(normalizedQuery ? 'all' : category);
-      if (autoFeed.fromLiveFeeds && autoFeed.items.length > 0) {
-        source = 'youtube_auto_feed';
-        const pool = [...autoFeed.items];
-        const existingIds = new Set(pool.map((v) => v.id));
-        for (const fallbackVideo of VERIFIED_YOUTUBE_CATALOG) {
-          if (!existingIds.has(fallbackVideo.id)) {
-            pool.push(fallbackVideo);
-          }
-        }
-        items = pool.filter((video) => {
-          if (category !== 'all' && video.category !== category) return false;
-          if (!normalizedQuery) return true;
-          const haystack = [
-            video.title,
-            video.titleKm,
-            video.description,
-            video.descriptionKm,
-            video.channelTitle,
-            video.category,
-            ...video.tags,
-          ]
-            .join(' ')
-            .toLowerCase();
-          return normalizedQuery.split(' ').every((term) => haystack.includes(term));
-        });
+    if (!breakerTripped && hasAdminYouTubeApiKey()) {
+      const apiRes = await searchYouTubeWithAdminKey('', category);
+      if (apiRes && apiRes.videos.length > 0) {
+        items = apiRes.videos;
+        source = 'youtube_api_v3';
       }
     }
 
-    if (items.length === 0 && (breakerTripped || source === 'fallback_catalog')) {
-      items = filterCatalog(normalizedQuery, category);
+    if (!breakerTripped && items.length === 0) {
+      const liveFresh = await fetchFreshRandomYouTubeFeed(category, forceRefresh);
+      if (liveFresh.length > 0) {
+        items = liveFresh;
+        source = 'youtube_auto_feed';
+      }
     }
 
-    const cappedItems = items.slice(0, 36);
-    ytCache.set(cacheKey, cappedItems, 1800, 1);
+    // Last-resort RSS fallback if live search was temporarily unreachable
+    if (!breakerTripped && items.length === 0) {
+      const autoFeed = await getAutoFetchedYouTubeVideos(category);
+      if (autoFeed.items.length > 0) {
+        items = shuffleVideos(autoFeed.items);
+        source = autoFeed.fromLiveFeeds ? 'youtube_auto_feed' : 'fallback_catalog';
+      }
+    }
+
+    if (items.length === 0) {
+      items = shuffleVideos(filterCatalog('', category));
+    }
+
+    // Prioritize unseen videos when pull-to-refresh or loading more
+    let randomized = shuffleVideos(items);
+    if (excludeSet.size > 0) {
+      const unseen = randomized.filter((v) => !excludeSet.has(v.id));
+      const seen = randomized.filter((v) => excludeSet.has(v.id));
+      randomized = unseen.length >= 8 ? unseen : [...unseen, ...seen];
+    }
+
+    const cappedItems = randomized.slice(0, 32);
     const log = quotaManager.recordUsage({
       bucketName: 'search_list',
-      endpoint: `auto.feed (${normalizedQuery || category})`,
+      endpoint: `${source === 'youtube_api_v3' ? 'youtube.v3.fresh' : 'youtube.live.fresh'} (${category})`,
       unitsUsed: breakerTripped ? 0 : 1,
-      cacheHit: breakerTripped,
+      cacheHit: false,
       source,
     });
 
     return res.json({
       items: cappedItems,
+      channels: [],
       cacheHit: false,
-      cacheKey,
+      cacheKey: feedCacheKey,
       circuitBreakerFallback: breakerTripped,
       source,
       quotaLog: log,
     });
   });
 
-  // Batch Video Metadata Endpoint (SQLite-cached)
-  app.get('/api/youtube/videos', (req, res) => {
+  // Batch Video Metadata Endpoint (Admin YouTube API v3 first, SQLite-cached)
+  app.get('/api/youtube/videos', async (req, res) => {
     const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
     const ids = rawIds
       .split(',')
@@ -446,20 +595,34 @@ async function startServer() {
       return res.json({ items: cached.value, cacheHit: true, quotaLog: log });
     }
 
-    const items = VERIFIED_YOUTUBE_CATALOG.filter((v) => ids.includes(v.id));
+    let items: YouTubeVideo[] = [];
+    let source: 'youtube_api_v3' | 'fallback_catalog' = 'fallback_catalog';
+
+    if (hasAdminYouTubeApiKey() && !quotaManager.isCircuitBreakerTripped('general_units')) {
+      const apiVideos = await fetchVideosBatchWithAdminKey(ids);
+      if (apiVideos && apiVideos.length > 0) {
+        items = apiVideos;
+        source = 'youtube_api_v3';
+      }
+    }
+
+    if (items.length === 0) {
+      items = VERIFIED_YOUTUBE_CATALOG.filter((v) => ids.includes(v.id));
+    }
+
     ytCache.set(cacheKey, items, 6 * 3600, 1);
     const log = quotaManager.recordUsage({
       bucketName: 'general_units',
       endpoint: `videos.list (${ids.length} ids)`,
       unitsUsed: 1,
       cacheHit: false,
-      source: 'fallback_catalog',
+      source,
     });
 
-    return res.json({ items, cacheHit: false, quotaLog: log });
+    return res.json({ items, cacheHit: false, source, quotaLog: log });
   });
 
-  // Channel Uploads via Official YouTube Atom Feed (0 API key, SQLite-cached)
+  // Channel Uploads (Admin YouTube API v3 first, Atom Feed fallback, SQLite-cached)
   app.get('/api/youtube/channel/:channelId/uploads', async (req, res) => {
     const channelId = req.params.channelId;
     if (!/^[a-zA-Z0-9_-]{4,128}$/.test(channelId)) {
@@ -479,23 +642,37 @@ async function startServer() {
       return res.json({ items: cached.value, cacheHit: true, cacheKey, quotaLog: log });
     }
 
-    const liveFeedItems = await fetchChannelFeed(channelId);
-    const items =
-      liveFeedItems.length > 0
-        ? liveFeedItems
-        : VERIFIED_YOUTUBE_CATALOG.filter((v) => v.channelId === channelId);
-    const source = liveFeedItems.length > 0 ? 'youtube_auto_feed' : 'fallback_catalog';
+    let items: YouTubeVideo[] = [];
+    let source: 'youtube_api_v3' | 'youtube_auto_feed' | 'fallback_catalog' = 'fallback_catalog';
+
+    if (hasAdminYouTubeApiKey() && !quotaManager.isCircuitBreakerTripped('general_units')) {
+      const apiUploads = await fetchChannelUploadsWithAdminKey(channelId);
+      if (apiUploads && apiUploads.length > 0) {
+        items = apiUploads;
+        source = 'youtube_api_v3';
+      }
+    }
+
+    if (items.length === 0) {
+      const liveFeedItems = await fetchChannelFeed(channelId);
+      if (liveFeedItems.length > 0) {
+        items = liveFeedItems;
+        source = 'youtube_auto_feed';
+      } else {
+        items = VERIFIED_YOUTUBE_CATALOG.filter((v) => v.channelId === channelId);
+      }
+    }
 
     ytCache.set(cacheKey, items, 45 * 60, 1);
     const log = quotaManager.recordUsage({
       bucketName: 'general_units',
-      endpoint: 'channel.feed (uploads)',
+      endpoint: source === 'youtube_api_v3' ? 'youtube.v3.channel.uploads' : 'channel.feed (uploads)',
       unitsUsed: 1,
       cacheHit: false,
       source,
     });
 
-    return res.json({ items, cacheHit: false, cacheKey, quotaLog: log });
+    return res.json({ items, cacheHit: false, cacheKey, source, quotaLog: log });
   });
 
   // Native Like / Dislike / None Proxy
@@ -599,12 +776,12 @@ async function startServer() {
     return res.json({ ok: true, channelId, quotaLog: log });
   });
 
-  // Quota Dashboard Summary & Controls
+  // Quota Dashboard Summary & Protected Admin Controls
   app.get('/api/youtube/quota', (_req, res) => {
     res.json(quotaManager.getSummary());
   });
 
-  app.post('/api/youtube/quota/circuit-breaker', (req, res) => {
+  app.post('/api/youtube/quota/circuit-breaker', requireAdminAuth, (req, res) => {
     const { enabled } = req.body as { enabled?: boolean };
     if (typeof enabled !== 'boolean') {
       return res.status(400).json({ error: 'enabled must be a boolean.' });
@@ -613,9 +790,41 @@ async function startServer() {
     res.json(quotaManager.getSummary());
   });
 
-  app.post('/api/youtube/cache/clear', (_req, res) => {
+  app.post('/api/youtube/cache/clear', requireAdminAuth, (_req, res) => {
     ytCache.clear();
     res.json(quotaManager.getSummary());
+  });
+
+  // =========================================================================
+  // Verified Administrator Endpoints (Firebase RS256 ID Token + Admin Email)
+  // =========================================================================
+  const buildAdminStatus = () => {
+    const youtubeApiKeyConfigured = hasAdminYouTubeApiKey();
+    return {
+      isAdmin: true,
+      adminEmail: getAdminEmail(),
+      youtubeApiKeyConfigured,
+      mode: youtubeApiKeyConfigured ? ('youtube_api_v3' as const) : ('rss_oembed_fallback' as const),
+      quota: quotaManager.getSummary(),
+    };
+  };
+
+  app.get('/api/admin/status', requireAdminAuth, (_req: AdminAuthedRequest, res) => {
+    res.json(buildAdminStatus());
+  });
+
+  app.post('/api/admin/cache/clear', requireAdminAuth, (_req: AdminAuthedRequest, res) => {
+    ytCache.clear();
+    res.json(buildAdminStatus());
+  });
+
+  app.post('/api/admin/circuit-breaker', requireAdminAuth, (req: AdminAuthedRequest, res) => {
+    const { enabled } = req.body as { enabled?: boolean };
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({ error: 'enabled must be a boolean.' });
+    }
+    quotaManager.setManualCircuitBreaker(enabled);
+    res.json(buildAdminStatus());
   });
 
   // =========================================================================

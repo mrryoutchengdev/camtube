@@ -1,4 +1,5 @@
 import type {
+  AdminStatusResponse,
   PlaylistItemRecord,
   PlaylistRecord,
   QuotaSummaryResponse,
@@ -11,6 +12,7 @@ import type {
   VideoInteractionRecord,
   WatchHistoryRecord,
   WatchLaterRecord,
+  YouTubeChannelResult,
   YouTubeVideo,
 } from '../types.ts';
 import { getInMemoryOAuthToken } from './firebase.ts';
@@ -57,10 +59,11 @@ export function getOrCreateClientUserKey(
 
 export interface SearchResponse {
   items: YouTubeVideo[];
+  channels?: YouTubeChannelResult[];
   cacheHit: boolean;
   cacheKey: string;
   circuitBreakerFallback: boolean;
-  source: 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
+  source: 'youtube_api_v3' | 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
   quotaLog?: ServerQuotaLog;
 }
 
@@ -149,18 +152,30 @@ async function mutateWithOfflineQueue<T>(
   }
 }
 
-export async function fetchShorts(): Promise<YouTubeVideo[]> {
-  const data = await fetchJsonOrNull<{ items: YouTubeVideo[] }>('/api/youtube/shorts');
+export async function fetchShorts(forceRefresh = false): Promise<YouTubeVideo[]> {
+  const queryStr = forceRefresh ? `?refresh=1&t=${Date.now()}` : '';
+  const data = await fetchJsonOrNull<{ items: YouTubeVideo[] }>(`/api/youtube/shorts${queryStr}`);
   if (data && Array.isArray(data.items) && data.items.length > 0) {
     return data.items;
   }
   return offlineStore.getShorts();
 }
 
-export async function searchVideos(query: string, category: VideoCategory): Promise<SearchResponse> {
+export async function searchVideos(
+  query: string,
+  category: VideoCategory,
+  options?: { forceRefresh?: boolean; excludeIds?: string[] }
+): Promise<SearchResponse> {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
   params.set('category', category);
+  if (options?.forceRefresh) {
+    params.set('refresh', '1');
+    params.set('t', String(Date.now()));
+  }
+  if (options?.excludeIds && options.excludeIds.length > 0) {
+    params.set('exclude', options.excludeIds.slice(0, 40).join(','));
+  }
 
   const remote = await fetchJsonOrNull<SearchResponse>(`/api/youtube/search?${params.toString()}`);
   if (remote && Array.isArray(remote.items)) {
@@ -170,6 +185,7 @@ export async function searchVideos(query: string, category: VideoCategory): Prom
   const fallbackItems = await offlineStore.searchVideos(query, category);
   return {
     items: fallbackItems,
+    channels: [],
     cacheHit: false,
     cacheKey: `offline:${query}:${category}`,
     circuitBreakerFallback: false,
@@ -306,6 +322,37 @@ export async function clearServerCache(): Promise<QuotaSummaryResponse> {
     throw new Error('Failed to clear server cache.');
   }
   return res.json();
+}
+
+export async function fetchAdminStatus(idToken: string): Promise<AdminStatusResponse | null> {
+  return fetchJsonOrNull<AdminStatusResponse>('/api/admin/status', {
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+}
+
+export async function adminClearCache(idToken: string): Promise<AdminStatusResponse | null> {
+  return fetchJsonOrNull<AdminStatusResponse>('/api/admin/cache/clear', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+}
+
+export async function adminToggleCircuitBreaker(
+  idToken: string,
+  enabled: boolean
+): Promise<AdminStatusResponse | null> {
+  return fetchJsonOrNull<AdminStatusResponse>('/api/admin/circuit-breaker', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 export async function uploadCoverImage(file: File): Promise<{ url: string; mime: string; size: number }> {

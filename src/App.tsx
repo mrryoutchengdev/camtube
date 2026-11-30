@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
+  Bell,
   Clock,
   Flame,
   FolderPlus,
@@ -11,6 +12,7 @@ import {
   Moon,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sun,
   Tv,
@@ -31,6 +33,7 @@ import {
   clearSearchHistory,
   clearWatchHistory,
   createLocalPlaylist,
+  fetchChannelUploads,
   fetchLocalState,
   fetchShorts,
   getOrCreateClientUserKey,
@@ -82,6 +85,7 @@ import type {
   VideoInteractionRecord,
   WatchHistoryRecord,
   WatchLaterRecord,
+  YouTubeChannelResult,
   YouTubeVideo,
 } from './types.ts';
 
@@ -125,15 +129,27 @@ export default function App() {
   const [localProfileFallbackNotice, setLocalProfileFallbackNotice] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
-  // Home Feed, Shorts & Search State
+  // Home Feed, Shorts, Search Channels & Pull-to-Refresh State
   const [searchInput, setSearchInput] = useState('');
   const [committedQuery, setCommittedQuery] = useState('');
   const [category, setCategory] = useState<VideoCategory>('all');
   const [videos, setVideos] = useState<YouTubeVideo[]>([]);
+  const [searchChannels, setSearchChannels] = useState<YouTubeChannelResult[]>([]);
+  const [activeChannel, setActiveChannel] = useState<YouTubeChannelResult | null>(null);
+  const [channelVideos, setChannelVideos] = useState<YouTubeVideo[]>([]);
+  const [loadingChannel, setLoadingChannel] = useState(false);
   const [shorts, setShorts] = useState<YouTubeVideo[]>([]);
   const [initialShortId, setInitialShortId] = useState<string | null>(null);
   const [loadingVideos, setLoadingVideos] = useState(true);
+  const [refreshingFeed, setRefreshingFeed] = useState(false);
+  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [feedGeneration, setFeedGeneration] = useState(0);
   const [activeVideo, setActiveVideo] = useState<YouTubeVideo | null>(null);
+  const [isMiniplayer, setIsMiniplayer] = useState(false);
+
+  const pullStartYRef = useRef<number | null>(null);
+  const isPullingRef = useRef(false);
 
   // Search Overlay (Mobile) & Recent Searches Dropdown (Desktop)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -306,14 +322,17 @@ export default function App() {
     }).catch(() => {});
   };
 
-  // Load Home Videos via Zero-Key Backend
+  // Load Home Videos & Live Search Results (All YouTube Videos + Channels)
   useEffect(() => {
     let active = true;
     setLoadingVideos(true);
+    setActiveChannel(null);
     searchVideos(committedQuery, category)
       .then((res) => {
         if (!active) return;
         setVideos(res.items);
+        setSearchChannels(res.channels ?? []);
+        setFeedGeneration((g) => g + 1);
         recordQuotaLogIfSignedIn(res.quotaLog);
       })
       .catch((err) => {
@@ -328,7 +347,7 @@ export default function App() {
     };
   }, [committedQuery, category]);
 
-  // Load Shorts Feed once
+  // Load Fresh Randomized Shorts Feed
   useEffect(() => {
     let active = true;
     fetchShorts()
@@ -341,17 +360,151 @@ export default function App() {
     };
   }, []);
 
+  // Pull-to-Refresh / Instant Fresh Random Videos Update (like real YouTube)
+  const handleRefreshFreshFeed = useCallback(async () => {
+    if (refreshingFeed) return;
+    setRefreshingFeed(true);
+    setActiveChannel(null);
+    try {
+      const currentIds = videos.map((v) => v.id);
+      const [res, freshShorts] = await Promise.all([
+        searchVideos(committedQuery, category, {
+          forceRefresh: true,
+          excludeIds: committedQuery ? undefined : currentIds,
+        }),
+        !committedQuery ? fetchShorts(true) : Promise.resolve(null),
+      ]);
+      setVideos(res.items);
+      setSearchChannels(res.channels ?? []);
+      setFeedGeneration((g) => g + 1);
+      if (freshShorts && freshShorts.length > 0) {
+        setShorts(freshShorts);
+      }
+      recordQuotaLogIfSignedIn(res.quotaLog);
+    } catch {
+      notify(lang === 'km' ? 'មិនអាចផ្ទុកវីដេអូថ្មីៗបានទេ' : 'Failed to refresh videos', 'error');
+    } finally {
+      setRefreshingFeed(false);
+    }
+  }, [refreshingFeed, videos, committedQuery, category, lang]);
+
+  // Load More Fresh Random Videos at bottom of Home feed
+  const handleLoadMoreFreshVideos = useCallback(async () => {
+    if (loadingMoreFeed || loadingVideos || refreshingFeed || committedQuery) return;
+    setLoadingMoreFeed(true);
+    try {
+      const existingIds = videos.map((v) => v.id);
+      const res = await searchVideos('', category, {
+        forceRefresh: true,
+        excludeIds: existingIds,
+      });
+      const existingSet = new Set(existingIds);
+      const uniqueNew = res.items.filter((v) => !existingSet.has(v.id));
+      if (uniqueNew.length > 0) {
+        setVideos((prev) => [...prev, ...uniqueNew]);
+      } else if (res.items.length > 0) {
+        setVideos(res.items);
+        setFeedGeneration((g) => g + 1);
+      }
+    } finally {
+      setLoadingMoreFeed(false);
+    }
+  }, [loadingMoreFeed, loadingVideos, refreshingFeed, committedQuery, videos, category]);
+
+  // Open a YouTube Channel from Search Results to browse all its real videos
+  const handleOpenChannel = async (channel: YouTubeChannelResult) => {
+    setActiveChannel(channel);
+    setLoadingChannel(true);
+    setChannelVideos([]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const res = await fetchChannelUploads(channel.channelId);
+      if (res.items.length > 0) {
+        setChannelVideos(res.items);
+      } else {
+        // Fallback: live search for that channel's videos if RSS feed is unavailable
+        const searchRes = await searchVideos(channel.title, 'all');
+        setChannelVideos(searchRes.items);
+      }
+    } catch {
+      setChannelVideos([]);
+    } finally {
+      setLoadingChannel(false);
+    }
+  };
+
+  // Authentic YouTube Touch Pull-to-Refresh Gesture Handlers
+  const PULL_THRESHOLD = 68;
+  const handleFeedTouchStart = (e: React.TouchEvent) => {
+    if (refreshingFeed || loadingVideos || activeChannel) return;
+    if (window.scrollY <= 2 && e.touches.length === 1) {
+      pullStartYRef.current = e.touches[0].clientY;
+      isPullingRef.current = true;
+    }
+  };
+
+  const handleFeedTouchMove = (e: React.TouchEvent) => {
+    if (!isPullingRef.current || pullStartYRef.current === null || refreshingFeed) return;
+    if (window.scrollY > 2) {
+      isPullingRef.current = false;
+      pullStartYRef.current = null;
+      setPullDistance(0);
+      return;
+    }
+    const deltaY = e.touches[0].clientY - pullStartYRef.current;
+    if (deltaY > 8) {
+      // Dampened elastic pull like native YouTube mobile app
+      const damped = Math.min(105, Math.round((deltaY - 8) * 0.55));
+      setPullDistance(damped);
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const handleFeedTouchEnd = () => {
+    if (!isPullingRef.current) return;
+    const triggered = pullDistance >= PULL_THRESHOLD;
+    isPullingRef.current = false;
+    pullStartYRef.current = null;
+    setPullDistance(0);
+    if (triggered) {
+      void handleRefreshFreshFeed();
+    }
+  };
+
   const handleWatchVideo = (video: YouTubeVideo) => {
     setActiveVideo(video);
-    setActiveTab('home');
+    setIsMiniplayer(false);
+    if (activeTab === 'shorts') {
+      setActiveTab('home');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     void recordWatchHistory(clientUserKey, video)
       .then((updated) => setWatchHistory(updated))
       .catch((err) => console.error('Watch history save error:', err));
   };
 
+  const handleMinimizeToMiniplayer = () => {
+    if (activeVideo) {
+      setIsMiniplayer(true);
+    }
+  };
+
+  const handleExpandFromMiniplayer = () => {
+    if (activeVideo) {
+      setIsMiniplayer(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleCloseMiniplayer = () => {
+    setActiveVideo(null);
+    setIsMiniplayer(false);
+  };
+
   const handleOpenShort = (shortId: string) => {
     setActiveVideo(null);
+    setIsMiniplayer(false);
     setInitialShortId(shortId);
     setActiveTab('shorts');
   };
@@ -499,7 +652,9 @@ export default function App() {
   const executeSearch = (rawQuery: string) => {
     const trimmed = rawQuery.trim();
     setSearchInput(trimmed);
-    setActiveVideo(null);
+    if (activeVideo) {
+      setIsMiniplayer(true);
+    }
     setActiveTab('home');
     setCommittedQuery(trimmed);
     setSearchDropdownOpen(false);
@@ -715,13 +870,27 @@ export default function App() {
   ];
 
   const handleNavSelect = (tab: ActiveTab) => {
+    const alreadyOnHome =
+      tab === 'home' && activeTab === 'home' && !isFullWatchPage && !activeChannel;
     setActiveTab(tab);
-    setActiveVideo(null);
-    if (tab !== 'shorts') {
+    if (tab === 'shorts') {
+      // Stop miniplayer when entering full-screen vertical Shorts player to avoid dual audio
+      setActiveVideo(null);
+      setIsMiniplayer(false);
+    } else {
       setInitialShortId(null);
+      if (activeVideo) {
+        setIsMiniplayer(true);
+      }
+      if (alreadyOnHome) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        void handleRefreshFreshFeed();
+      }
     }
   };
 
+  const isFullWatchPage = Boolean(activeVideo && !isMiniplayer);
+  const feedAnimationKey = `${category}::${committedQuery}::${feedGeneration}`;
   const topFeedVideos = videos.slice(0, 4);
   const restFeedVideos = videos.slice(4);
   const showShortsShelf = !loadingVideos && !committedQuery && shorts.length > 0;
@@ -744,11 +913,19 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
+              const alreadyOnHome = activeTab === 'home' && !committedQuery && category === 'all' && !activeChannel;
               setActiveTab('home');
-              setActiveVideo(null);
+              setActiveChannel(null);
+              if (activeVideo) {
+                setIsMiniplayer(true);
+              }
               setCommittedQuery('');
               setSearchInput('');
               setCategory('all');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              if (alreadyOnHome) {
+                void handleRefreshFreshFeed();
+              }
             }}
             className="inline-flex items-center gap-2 py-1 pr-1 cursor-pointer"
           >
@@ -1040,8 +1217,8 @@ export default function App() {
 
       {/* Body Layout: Collapsible Desktop Left Sidebar + Main Viewport */}
       <div className="flex min-h-[calc(100vh-3.5rem)]">
-        {/* Collapsible YouTube Desktop Sidebar (Hidden on Mobile & Watch Page) */}
-        {!activeVideo && (
+        {/* Collapsible YouTube Desktop Sidebar (Hidden on Mobile & Full Watch Page) */}
+        {!isFullWatchPage && (
           <aside
             className={`hidden lg:flex lg:flex-col lg:fixed lg:top-14 lg:bottom-0 lg:left-0 z-20 bg-white dark:bg-[#0F0F0F] border-r border-[#E5E5E5] dark:border-[#272727] transition-all duration-200 ${
               sidebarExpanded ? 'w-56 px-3 py-3' : 'w-[72px] px-1.5 py-3'
@@ -1109,14 +1286,15 @@ export default function App() {
         {/* Main Viewport */}
         <main
           className={`flex-1 min-w-0 pb-20 lg:pb-6 transition-all duration-200 ${
-            activeVideo ? 'lg:pl-0' : sidebarExpanded ? 'lg:pl-56' : 'lg:pl-[72px]'
+            isFullWatchPage ? 'lg:pl-0' : sidebarExpanded ? 'lg:pl-56' : 'lg:pl-[72px]'
           }`}
         >
-          {/* Watch Page View */}
-          {activeVideo ? (
+          {/* Persistent Watch Page & Draggable Floating Miniplayer */}
+          {activeVideo && (
             <VideoPlayerView
               lang={lang}
               video={activeVideo}
+              isMiniplayer={isMiniplayer}
               userKey={clientUserKey}
               authorName={authorDisplayName}
               currentRating={interactions[activeVideo.id]?.rating ?? 'none'}
@@ -1125,7 +1303,9 @@ export default function App() {
               recommendedVideos={videos}
               autoPlay={autoPlay}
               onToggleAutoPlay={handleToggleAutoPlay}
-              onBack={() => setActiveVideo(null)}
+              onBack={handleMinimizeToMiniplayer}
+              onExpandFromMiniplayer={handleExpandFromMiniplayer}
+              onCloseMiniplayer={handleCloseMiniplayer}
               onSelectVideo={handleWatchVideo}
               onRate={handleRateVideo}
               onToggleSubscribe={handleToggleSubscribe}
@@ -1135,18 +1315,36 @@ export default function App() {
               onNotify={notify}
               onQuotaEvent={recordQuotaLogIfSignedIn}
             />
-          ) : activeTab === 'home' ? (
-            <div>
-              {/* Sticky Horizontal Category Chips Bar */}
+          )}
+
+          {/* Active Tab View (shown when not in full Watch Page mode) */}
+          {!isFullWatchPage && (activeTab === 'home' ? (
+            <div
+              onTouchStart={handleFeedTouchStart}
+              onTouchMove={handleFeedTouchMove}
+              onTouchEnd={handleFeedTouchEnd}
+              className="min-h-[calc(100vh-4rem)]"
+            >
+              {/* Sticky Horizontal Category Chips Bar + Instant Fresh Shuffle Button */}
               <div className="sticky top-14 z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 sm:px-6 py-2.5">
                   {HOME_CATEGORY_CHIPS.map((cat) => {
-                    const selected = category === cat;
+                    const selected = category === cat && !committedQuery && !activeChannel;
                     return (
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => setCategory(cat)}
+                        onClick={() => {
+                          setActiveChannel(null);
+                          if (category === cat && !committedQuery) {
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            void handleRefreshFreshFeed();
+                          } else {
+                            setCommittedQuery('');
+                            setSearchInput('');
+                            setCategory(cat);
+                          }
+                        }}
                         className={`min-h-[34px] px-3.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           selected
                             ? 'bg-[#0F0F0F] dark:bg-[#F1F1F1] text-white dark:text-[#0F0F0F]'
@@ -1157,74 +1355,161 @@ export default function App() {
                       </button>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    disabled={refreshingFeed || loadingVideos}
+                    onClick={() => void handleRefreshFreshFeed()}
+                    title={copy.refreshFreshBtn}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-lg bg-[#FF0000]/10 dark:bg-[#FF0000]/15 hover:bg-[#FF0000]/20 text-[#FF0000] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${refreshingFeed ? 'animate-spin' : ''}`}
+                    />
+                    <span>{copy.refreshFreshBtn}</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Active Search Banner */}
-              {committedQuery && (
-                <div className="px-3.5 sm:px-6 pt-4 flex items-center justify-between gap-3">
-                  <p className="text-xs sm:text-sm text-[#606060] dark:text-[#AAAAAA] truncate">
-                    {lang === 'km' ? 'លទ្ធផលស្វែងរកសម្រាប់៖' : 'Search results for:'}{' '}
-                    <span className="font-semibold text-[#0F0F0F] dark:text-[#F1F1F1]">
-                      “{committedQuery}”
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput('');
-                      setCommittedQuery('');
-                    }}
-                    className="text-xs font-semibold text-[#FF0000] hover:underline shrink-0 cursor-pointer"
-                  >
-                    {copy.clearSearch}
-                  </button>
+              {/* Native-Style YouTube Pull-to-Refresh Indicator */}
+              {(pullDistance > 0 || refreshingFeed) && (
+                <div
+                  style={{
+                    height: refreshingFeed ? 56 : Math.max(36, pullDistance),
+                  }}
+                  className="flex items-center justify-center gap-2.5 overflow-hidden bg-white dark:bg-[#0F0F0F] transition-[height] duration-150"
+                >
+                  <span className="w-8 h-8 rounded-full bg-white dark:bg-[#272727] shadow-md border border-[#E5E5E5] dark:border-[#3F3F3F] flex items-center justify-center text-[#FF0000]">
+                    <RefreshCw
+                      className={`w-4 h-4 ${refreshingFeed ? 'animate-spin' : ''}`}
+                      style={
+                        !refreshingFeed
+                          ? { transform: `rotate(${Math.min(360, pullDistance * 4)}deg)` }
+                          : undefined
+                      }
+                    />
+                  </span>
+                  <span className="text-xs font-medium text-[#606060] dark:text-[#AAAAAA]">
+                    {refreshingFeed
+                      ? copy.refreshingVideos
+                      : pullDistance >= PULL_THRESHOLD
+                        ? copy.releaseToRefresh
+                        : copy.pullToRefresh}
+                  </span>
                 </div>
               )}
 
-              {/* Video Feed + Inline Shorts Shelf */}
-              <div className="sm:px-6 pt-0 sm:pt-5 space-y-6">
-                {loadingVideos ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-2 sm:gap-x-4 sm:gap-y-7">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <div key={i} className="space-y-3">
-                        <div className="w-full aspect-video sm:rounded-xl bg-[#E5E5E5] dark:bg-[#272727] animate-pulse" />
-                        <div className="px-3 sm:px-0 flex gap-3 pb-3">
-                          <div className="w-9 h-9 rounded-full bg-[#E5E5E5] dark:bg-[#272727] animate-pulse shrink-0" />
-                          <div className="flex-1 space-y-2">
+              {/* Active Channel Explorer View (when user taps a YouTube channel from search results) */}
+              {activeChannel ? (
+                <div className="sm:px-6 pt-4 pb-10 space-y-5">
+                  <div className="px-3 sm:px-0 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveChannel(null)}
+                      className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-full bg-[#F2F2F2] dark:bg-[#272727] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F3F] text-xs sm:text-sm font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>{copy.closeChannelView}</span>
+                    </button>
+                  </div>
+
+                  <div className="mx-3 sm:mx-0 rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-[#272727] text-white font-bold text-xl flex items-center justify-center shrink-0">
+                        {activeChannel.avatarUrl ? (
+                          <img
+                            src={activeChannel.avatarUrl}
+                            alt={activeChannel.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          activeChannel.title.slice(0, 1).toUpperCase()
+                        )}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <h1 className="text-lg sm:text-xl font-bold text-[#0F0F0F] dark:text-[#F1F1F1] truncate">
+                          {activeChannel.title}
+                        </h1>
+                        <p className="text-xs text-[#606060] dark:text-[#AAAAAA] truncate">
+                          {[activeChannel.handle, activeChannel.subscriberCount]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                        {activeChannel.description && (
+                          <p className="text-xs text-[#606060] dark:text-[#AAAAAA] line-clamp-2">
+                            {activeChannel.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const isSub = subscriptions.some(
+                        (s) => s.channelId === activeChannel.channelId
+                      );
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleToggleSubscribe({
+                              id: `ch_${activeChannel.channelId}`,
+                              title: activeChannel.title,
+                              titleKm: activeChannel.title,
+                              description: activeChannel.description,
+                              descriptionKm: activeChannel.description,
+                              channelId: activeChannel.channelId,
+                              channelTitle: activeChannel.title,
+                              channelAvatarUrl: activeChannel.avatarUrl,
+                              uploadsPlaylistId: activeChannel.uploadsPlaylistId,
+                              subscriberCount: activeChannel.subscriberCount,
+                              thumbnailUrl: activeChannel.avatarUrl,
+                              publishedAt: new Date().toISOString(),
+                              duration: '0:00',
+                              viewCount: 0,
+                              likeCount: 0,
+                              category: 'cambodia',
+                              madeForKids: false,
+                              tags: [],
+                            })
+                          }
+                          className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
+                            isSub
+                              ? 'bg-[#E5E5E5] dark:bg-[#272727] text-[#0F0F0F] dark:text-[#F1F1F1]'
+                              : 'bg-[#0F0F0F] dark:bg-[#F1F1F1] text-white dark:text-[#0F0F0F]'
+                          }`}
+                        >
+                          {isSub && <Bell className="w-4 h-4" />}
+                          <span>{isSub ? copy.subscribed : copy.subscribe}</span>
+                        </button>
+                      );
+                    })()}
+                  </div>
+
+                  {loadingChannel ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-2 sm:gap-x-4 sm:gap-y-7">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="space-y-3">
+                          <div className="w-full aspect-video sm:rounded-xl bg-[#E5E5E5] dark:bg-[#272727] animate-pulse" />
+                          <div className="px-3 sm:px-0 space-y-2 pb-3">
                             <div className="h-4 rounded bg-[#E5E5E5] dark:bg-[#272727] animate-pulse w-5/6" />
                             <div className="h-3 rounded bg-[#E5E5E5] dark:bg-[#272727] animate-pulse w-1/2" />
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : videos.length === 0 ? (
-                  <div className="py-16 px-4 text-center space-y-3">
-                    <p className="text-sm text-[#606060] dark:text-[#AAAAAA]">
+                      ))}
+                    </div>
+                  ) : channelVideos.length === 0 ? (
+                    <p className="py-12 text-center text-sm text-[#606060] dark:text-[#AAAAAA]">
                       {copy.noVideosFound}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchInput('');
-                        setCommittedQuery('');
-                        setCategory('all');
-                      }}
-                      className="min-h-[40px] px-4 rounded-full bg-[#F2F2F2] dark:bg-[#272727] text-xs font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] cursor-pointer"
-                    >
-                      {copy.clearSearch}
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* First Row of Videos */}
+                  ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-1 sm:gap-x-4 sm:gap-y-7">
-                      {topFeedVideos.map((video) => (
+                      {channelVideos.map((video, idx) => (
                         <VideoCard
-                          key={video.id}
+                          key={`ch-${activeChannel.channelId}-${video.id}`}
                           lang={lang}
                           video={video}
+                          animationIndex={idx}
                           isInWatchLater={watchLater.some((w) => w.videoId === video.id)}
                           onSelect={handleWatchVideo}
                           onToggleWatchLater={(v) => void handleToggleWatchLater(v)}
@@ -1233,84 +1518,281 @@ export default function App() {
                         />
                       ))}
                     </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {/* Active Search Banner */}
+                  {committedQuery && (
+                    <div className="px-3.5 sm:px-6 pt-4 flex items-center justify-between gap-3">
+                      <p className="text-xs sm:text-sm text-[#606060] dark:text-[#AAAAAA] truncate">
+                        {lang === 'km' ? 'លទ្ធផលស្វែងរកសម្រាប់៖' : 'Search results for:'}{' '}
+                        <span className="font-semibold text-[#0F0F0F] dark:text-[#F1F1F1]">
+                          “{committedQuery}”
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchInput('');
+                          setCommittedQuery('');
+                          setSearchChannels([]);
+                        }}
+                        className="text-xs font-semibold text-[#FF0000] hover:underline shrink-0 cursor-pointer"
+                      >
+                        {copy.clearSearch}
+                      </button>
+                    </div>
+                  )}
 
-                    {/* Authentic Horizontal Shorts Shelf (9:16 Vertical Cards) */}
-                    {showShortsShelf && (
-                      <section className="px-3 sm:px-0 py-3 border-y border-[#E5E5E5] dark:border-[#272727]">
-                        <div className="flex items-center justify-between mb-3.5">
-                          <div className="flex items-center gap-2">
-                            <span className="w-7 h-7 rounded-lg bg-[#FF0000] text-white flex items-center justify-center">
-                              <Flame className="w-4 h-4 fill-current" />
-                            </span>
-                            <h2 className="text-base sm:text-lg font-bold text-[#0F0F0F] dark:text-[#F1F1F1]">
-                              {copy.shortsTitle}
-                            </h2>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleNavSelect('shorts')}
-                            className="text-xs font-semibold text-[#606060] dark:text-[#AAAAAA] hover:text-[#0F0F0F] dark:hover:text-white cursor-pointer"
-                          >
-                            {lang === 'km' ? 'មើលទាំងអស់' : 'View all'}
-                          </button>
-                        </div>
-
-                        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-                          {shorts.map((shortVideo) => {
-                            const shortTitle =
-                              lang === 'km' && shortVideo.titleKm
-                                ? shortVideo.titleKm
-                                : shortVideo.title;
-                            return (
+                  {/* Matching YouTube Channels Shelf (shown on real YouTube search) */}
+                  {!loadingVideos && committedQuery && searchChannels.length > 0 && (
+                    <div className="px-3.5 sm:px-6 pt-4 space-y-2.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#606060] dark:text-[#AAAAAA]">
+                        {copy.channelResultsTitle}
+                      </p>
+                      <div className="space-y-2.5">
+                        {searchChannels.map((ch) => {
+                          const isSub = subscriptions.some((s) => s.channelId === ch.channelId);
+                          return (
+                            <div
+                              key={ch.channelId}
+                              className="rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-3.5 sm:p-4 flex items-center justify-between gap-3.5"
+                            >
                               <button
-                                key={shortVideo.id}
                                 type="button"
-                                onClick={() => handleOpenShort(shortVideo.id)}
-                                className="group relative w-36 sm:w-44 aspect-[9/16] rounded-xl overflow-hidden bg-[#212121] shrink-0 text-left cursor-pointer"
+                                onClick={() => void handleOpenChannel(ch)}
+                                className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer group"
                               >
-                                <img
-                                  src={shortVideo.thumbnailUrl}
-                                  alt={shortTitle}
-                                  loading="lazy"
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
-                                <div className="absolute bottom-2.5 inset-x-2.5 space-y-1 text-white">
-                                  <p className="text-xs font-semibold leading-snug line-clamp-2 drop-shadow">
-                                    {shortTitle}
+                                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[#272727] text-white font-bold text-lg flex items-center justify-center shrink-0">
+                                  {ch.avatarUrl ? (
+                                    <img
+                                      src={ch.avatarUrl}
+                                      alt={ch.title}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    ch.title.slice(0, 1).toUpperCase()
+                                  )}
+                                </div>
+                                <div className="min-w-0 space-y-0.5">
+                                  <h3 className="text-sm sm:text-base font-bold text-[#0F0F0F] dark:text-[#F1F1F1] group-hover:text-[#FF0000] transition-colors truncate">
+                                    {ch.title}
+                                  </h3>
+                                  <p className="text-xs text-[#606060] dark:text-[#AAAAAA] truncate">
+                                    {[ch.handle, ch.subscriberCount].filter(Boolean).join(' • ')}
                                   </p>
-                                  <p className="text-[11px] text-white/80 tabular-nums">
-                                    {formatCompactNumber(shortVideo.viewCount)} {copy.views}
-                                  </p>
+                                  {ch.description && (
+                                    <p className="hidden sm:block text-xs text-[#606060] dark:text-[#AAAAAA] line-clamp-1">
+                                      {ch.description}
+                                    </p>
+                                  )}
                                 </div>
                               </button>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    )}
 
-                    {/* Remaining Videos Grid */}
-                    {restFeedVideos.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-1 sm:gap-x-4 sm:gap-y-7">
-                        {restFeedVideos.map((video) => (
-                          <VideoCard
-                            key={video.id}
-                            lang={lang}
-                            video={video}
-                            isInWatchLater={watchLater.some((w) => w.videoId === video.id)}
-                            onSelect={handleWatchVideo}
-                            onToggleWatchLater={(v) => void handleToggleWatchLater(v)}
-                            onOpenPlaylistModal={(v) => setPlaylistModalVideo(v)}
-                            onShare={handleShareVideo}
-                          />
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleOpenChannel(ch)}
+                                  className="hidden sm:inline-flex items-center min-h-[36px] px-3.5 rounded-full bg-white dark:bg-[#272727] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F3F] text-xs font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] transition-colors cursor-pointer"
+                                >
+                                  {copy.viewChannelVideos}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleToggleSubscribe({
+                                      id: `ch_${ch.channelId}`,
+                                      title: ch.title,
+                                      titleKm: ch.title,
+                                      description: ch.description,
+                                      descriptionKm: ch.description,
+                                      channelId: ch.channelId,
+                                      channelTitle: ch.title,
+                                      channelAvatarUrl: ch.avatarUrl,
+                                      uploadsPlaylistId: ch.uploadsPlaylistId,
+                                      subscriberCount: ch.subscriberCount,
+                                      thumbnailUrl: ch.avatarUrl,
+                                      publishedAt: new Date().toISOString(),
+                                      duration: '0:00',
+                                      viewCount: 0,
+                                      likeCount: 0,
+                                      category: 'cambodia',
+                                      madeForKids: false,
+                                      tags: [],
+                                    })
+                                  }
+                                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                                    isSub
+                                      ? 'bg-[#E5E5E5] dark:bg-[#272727] text-[#0F0F0F] dark:text-[#F1F1F1]'
+                                      : 'bg-[#0F0F0F] dark:bg-[#F1F1F1] text-white dark:text-[#0F0F0F]'
+                                  }`}
+                                >
+                                  {isSub && <Bell className="w-3.5 h-3.5" />}
+                                  <span>{isSub ? copy.subscribed : copy.subscribe}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Video Feed + Inline Shorts Shelf */}
+                  <div className="sm:px-6 pt-0 sm:pt-5 space-y-6">
+                    {loadingVideos ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-2 sm:gap-x-4 sm:gap-y-7">
+                        {Array.from({ length: 8 }).map((_, i) => (
+                          <div key={i} className="space-y-3">
+                            <div className="w-full aspect-video sm:rounded-xl bg-[#E5E5E5] dark:bg-[#272727] animate-pulse" />
+                            <div className="px-3 sm:px-0 flex gap-3 pb-3">
+                              <div className="w-9 h-9 rounded-full bg-[#E5E5E5] dark:bg-[#272727] animate-pulse shrink-0" />
+                              <div className="flex-1 space-y-2">
+                                <div className="h-4 rounded bg-[#E5E5E5] dark:bg-[#272727] animate-pulse w-5/6" />
+                                <div className="h-3 rounded bg-[#E5E5E5] dark:bg-[#272727] animate-pulse w-1/2" />
+                              </div>
+                            </div>
+                          </div>
                         ))}
                       </div>
+                    ) : videos.length === 0 ? (
+                      <div className="py-16 px-4 text-center space-y-3">
+                        <p className="text-sm text-[#606060] dark:text-[#AAAAAA]">
+                          {copy.noVideosFound}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchInput('');
+                            setCommittedQuery('');
+                            setSearchChannels([]);
+                            setCategory('all');
+                          }}
+                          className="min-h-[40px] px-4 rounded-full bg-[#F2F2F2] dark:bg-[#272727] text-xs font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] cursor-pointer"
+                        >
+                          {copy.clearSearch}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {/* First Row of Videos */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-1 sm:gap-x-4 sm:gap-y-7">
+                          {topFeedVideos.map((video, idx) => (
+                            <VideoCard
+                              key={`${feedAnimationKey}-${video.id}`}
+                              lang={lang}
+                              video={video}
+                              animationIndex={idx}
+                              isInWatchLater={watchLater.some((w) => w.videoId === video.id)}
+                              onSelect={handleWatchVideo}
+                              onToggleWatchLater={(v) => void handleToggleWatchLater(v)}
+                              onOpenPlaylistModal={(v) => setPlaylistModalVideo(v)}
+                              onShare={handleShareVideo}
+                            />
+                          ))}
+                        </div>
+
+                        {/* Authentic Horizontal Shorts Shelf (9:16 Vertical Cards) */}
+                        {showShortsShelf && (
+                          <section className="px-3 sm:px-0 py-3 border-y border-[#E5E5E5] dark:border-[#272727]">
+                            <div className="flex items-center justify-between mb-3.5">
+                              <div className="flex items-center gap-2">
+                                <span className="w-7 h-7 rounded-lg bg-[#FF0000] text-white flex items-center justify-center">
+                                  <Flame className="w-4 h-4 fill-current" />
+                                </span>
+                                <h2 className="text-base sm:text-lg font-bold text-[#0F0F0F] dark:text-[#F1F1F1]">
+                                  {copy.shortsTitle}
+                                </h2>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleNavSelect('shorts')}
+                                className="text-xs font-semibold text-[#606060] dark:text-[#AAAAAA] hover:text-[#0F0F0F] dark:hover:text-white cursor-pointer"
+                              >
+                                {lang === 'km' ? 'មើលទាំងអស់' : 'View all'}
+                              </button>
+                            </div>
+
+                            <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                              {shorts.map((shortVideo) => {
+                                const shortTitle =
+                                  lang === 'km' && shortVideo.titleKm
+                                    ? shortVideo.titleKm
+                                    : shortVideo.title;
+                                return (
+                                  <button
+                                    key={shortVideo.id}
+                                    type="button"
+                                    onClick={() => handleOpenShort(shortVideo.id)}
+                                    className="group relative w-36 sm:w-44 aspect-[9/16] rounded-xl overflow-hidden bg-[#212121] shrink-0 text-left cursor-pointer"
+                                  >
+                                    <img
+                                      src={shortVideo.thumbnailUrl}
+                                      alt={shortTitle}
+                                      loading="lazy"
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+                                    <div className="absolute bottom-2.5 inset-x-2.5 space-y-1 text-white">
+                                      <p className="text-xs font-semibold leading-snug line-clamp-2 drop-shadow">
+                                        {shortTitle}
+                                      </p>
+                                      <p className="text-[11px] text-white/80 tabular-nums">
+                                        {formatCompactNumber(shortVideo.viewCount)} {copy.views}
+                                      </p>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+
+                        {/* Remaining Videos Grid */}
+                        {restFeedVideos.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-1 sm:gap-x-4 sm:gap-y-7">
+                            {restFeedVideos.map((video, idx) => (
+                              <VideoCard
+                                key={`${feedAnimationKey}-${video.id}`}
+                                lang={lang}
+                                video={video}
+                                animationIndex={topFeedVideos.length + idx}
+                                isInWatchLater={watchLater.some((w) => w.videoId === video.id)}
+                                onSelect={handleWatchVideo}
+                                onToggleWatchLater={(v) => void handleToggleWatchLater(v)}
+                                onOpenPlaylistModal={(v) => setPlaylistModalVideo(v)}
+                                onShare={handleShareVideo}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Load More Fresh Videos Button (Home / Category Discovery) */}
+                        {!committedQuery && (
+                          <div className="pt-2 pb-6 flex justify-center">
+                            <button
+                              type="button"
+                              disabled={loadingMoreFeed}
+                              onClick={() => void handleLoadMoreFreshVideos()}
+                              className="inline-flex items-center gap-2 min-h-[42px] px-6 rounded-full bg-[#F2F2F2] dark:bg-[#272727] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F3F] text-xs sm:text-sm font-semibold text-[#0F0F0F] dark:text-[#F1F1F1] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-4 h-4 ${loadingMoreFeed ? 'animate-spin' : ''}`}
+                              />
+                              <span>
+                                {loadingMoreFeed ? copy.refreshingVideos : copy.loadMoreVideos}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              </div>
+                  </div>
+                </>
+              )}
             </div>
           ) : activeTab === 'shorts' ? (
             <ShortsPlayerView
@@ -1377,8 +1859,9 @@ export default function App() {
               onToggleAutoPlay={handleToggleAutoPlay}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               onToggleLanguage={handleToggleLanguage}
+              onNotify={notify}
             />
-          )}
+          ))}
         </main>
       </div>
 
@@ -1389,7 +1872,7 @@ export default function App() {
       >
         <div className="grid grid-cols-5 h-14">
           {navItems.map((item) => {
-            const active = activeTab === item.id && !activeVideo;
+            const active = activeTab === item.id && !isFullWatchPage;
             return (
               <button
                 key={item.id}

@@ -154,7 +154,7 @@ class QuotaManager {
     endpoint: string;
     unitsUsed: number;
     cacheHit: boolean;
-    source: 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
+    source: 'youtube_api_v3' | 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
   }): ServerQuotaLog {
     const { quotaDatePt } = getPacificDateInfo();
     const logEntry: ServerQuotaLog = {
@@ -220,7 +220,7 @@ class QuotaManager {
       endpoint: string;
       units_used: number;
       cache_hit: number;
-      source: 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
+      source: 'youtube_api_v3' | 'youtube_auto_feed' | 'cache' | 'fallback_catalog';
       created_at: string;
     }>;
 
