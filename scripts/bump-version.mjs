@@ -218,7 +218,7 @@ function main() {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const currentVersion = stripVPrefix(pkg.version || '1.0.0');
   const nextVersion = computeNextVersion(currentVersion, explicitVersion, syncOnly);
-  const shouldIncrementBuildCode = !syncOnly;
+  const shouldIncrementBuildCode = !syncOnly && (!explicitVersion || nextVersion !== currentVersion);
 
   if (!SEMVER_RE.test(nextVersion) || /^v/i.test(nextVersion)) {
     throw new Error(`Resolved invalid release version "${nextVersion}" (must be numeric X.Y.Z without "v").`);
