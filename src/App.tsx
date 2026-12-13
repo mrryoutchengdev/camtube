@@ -25,10 +25,6 @@ import { ChannelPageView } from './components/ChannelPageView.tsx';
 import { LanguageFlagSwitch } from './components/FlagIcon.tsx';
 import { HomePlaybackWidget } from './components/HomePlaybackWidget.tsx';
 import { LibraryView } from './components/LibraryView.tsx';
-import {
-  NotificationBellButton,
-  PersistentNotificationDock,
-} from './components/NotificationBellCenter.tsx';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { PlaylistsView } from './components/PlaylistsView.tsx';
 import { ShortsPlayerView } from './components/ShortsPlayerView.tsx';
@@ -68,7 +64,6 @@ import {
   removeLocalSubscription,
   removeSearchHistoryItem,
   removeWatchHistoryItem,
-  resolveApiUrl,
   saveLocalInteraction,
   saveLocalSubscription,
   searchVideos,
@@ -81,10 +76,6 @@ import {
   recordSubscribeInterest,
   recordWatchInterest,
 } from './lib/interestTracker.ts';
-import {
-  addPersistentNotification,
-  syncChannelUploadNotifications,
-} from './lib/notificationAlerts.ts';
 import { useOfflineDownloads } from './lib/offlineDownloads.ts';
 import { startOfflineQueueAutoSync } from './lib/offlineQueue.ts';
 import { lockAppToPortrait } from './lib/orientationLock.ts';
@@ -126,8 +117,6 @@ interface ChannelReturnSnapshot {
   wasFullWatchOpen: boolean;
   previousChannel: ChannelNavigationTarget | null;
 }
-
-const CHANNEL_NOTIFY_STORAGE_KEY = 'camtube_channel_notifications_v1';
 
 const AUTOPLAY_STORAGE_KEY = 'camtube_autoplay';
 const LEGACY_AUTOPLAY_STORAGE_KEY = 'khmtube_autoplay';
@@ -215,16 +204,6 @@ export default function App() {
   const activeChannelQueryKeyRef = useRef<string>('');
   const lastConsumedChannelRefreshTickRef = useRef<number>(0);
   const channelBatchInFlightRef = useRef<boolean>(false);
-  const [channelNotifications, setChannelNotifications] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = window.localStorage.getItem(CHANNEL_NOTIFY_STORAGE_KEY);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as Record<string, boolean>;
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
   const channelReturnStackRef = useRef<ChannelReturnSnapshot[]>([]);
   const [searchShorts, setSearchShorts] = useState<YouTubeVideo[]>([]);
   const [videos, setVideos] = useState<YouTubeVideo[]>([]);
@@ -258,7 +237,6 @@ export default function App() {
   const [playerMinimized, setPlayerMinimized] = useState(false);
   const [playerBubbleMode, setPlayerBubbleMode] = useState(false);
   const [playerBarExpanded, setPlayerBarExpanded] = useState(false);
-  const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
 
   // Real-Time Autocomplete, Instant Results, Search Overlay (Mobile) & Dropdown (Desktop)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -284,84 +262,10 @@ export default function App() {
   const [quickPlaylistTitle, setQuickPlaylistTitle] = useState('');
   const [savingToPlaylist, setSavingToPlaylist] = useState(false);
 
-  // Persistent Notification Bell State (Never auto-dismissed — user manually dismisses)
-  const [refreshingNotifications, setRefreshingNotifications] = useState(false);
-
   const copy = t(lang);
   const [clientUserKey] = useState<string>(() => getOrCreateClientUserKey());
 
-  const notify = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
-    const lower = message.toLowerCase();
-    const isDownloadMsg =
-      lower.includes('offline') ||
-      lower.includes('download') ||
-      message.includes('ក្រៅបណ្តាញ') ||
-      message.includes('ទាញយក');
-    addPersistentNotification({
-      message,
-      tone,
-      kind: isDownloadMsg ? 'download' : 'system',
-    });
-  }, []);
-
-  const handleRefreshNotifications = useCallback(
-    async (forceRefresh = false) => {
-      const enabledChannelIds = Array.from(
-        new Set([
-          ...Object.entries(channelNotifications)
-            .filter(([, enabled]) => Boolean(enabled))
-            .map(([channelId]) => channelId),
-          ...subscriptions.map((s) => s.channelId),
-        ])
-      ).slice(0, 20);
-
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-
-      if (enabledChannelIds.length === 0) {
-        // When user has no subscriptions yet, surface latest fresh videos from active feed as new upload notifications
-        const freshCandidates = videosRef.current.slice(0, 5);
-        if (freshCandidates.length > 0) {
-          syncChannelUploadNotifications(freshCandidates, t(lang).notificationsNewUpload);
-        }
-        return;
-      }
-
-      setRefreshingNotifications(true);
-      try {
-        const url = resolveApiUrl(
-          `/api/youtube/notifications?channels=${encodeURIComponent(enabledChannelIds.join(','))}${
-            forceRefresh ? '&refresh=1' : ''
-          }`
-        );
-        const res = await fetch(url, { cache: forceRefresh ? 'no-store' : 'default' });
-        if (!res.ok) return;
-        const data = (await res.json()) as { items?: YouTubeVideo[] };
-        if (Array.isArray(data.items) && data.items.length > 0) {
-          syncChannelUploadNotifications(data.items, t(lang).notificationsNewUpload);
-        }
-      } catch {
-        // Ignore transient network errors when checking notifications
-      } finally {
-        setRefreshingNotifications(false);
-      }
-    },
-    [channelNotifications, lang, subscriptions]
-  );
-
-  // Automatic Telegram-style channel upload sync (on launch, subscription change, and every 3 minutes online)
-  useEffect(() => {
-    if (!isOnline) return;
-    if (subscriptions.length === 0 && Object.keys(channelNotifications).length === 0 && videos.length === 0) {
-      return;
-    }
-    void handleRefreshNotifications(false);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void handleRefreshNotifications(false);
-      }
-    }, 180_000);
-    return () => window.clearInterval(interval);
-  }, [isOnline, subscriptions.length, channelNotifications, videos.length, handleRefreshNotifications]);
+  const notify = useCallback((_message: string, _tone: 'success' | 'error' = 'success') => {}, []);
 
   const isFullWatchOpen = Boolean(activeVideo && !playerMinimized);
 
@@ -1147,7 +1051,6 @@ export default function App() {
       setMobileSearchOpen(false);
       setInitialShortId(null);
       setActiveChannelFilter(null);
-      setNotificationCenterOpen(false);
       setActiveVideo(video);
       setPlayerMinimized(false);
       setPlayerBubbleMode(false);
@@ -1234,60 +1137,6 @@ export default function App() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeVideo]);
-
-  const handleToggleChannelNotifications = useCallback(
-    async (channel: ChannelNavigationTarget) => {
-      const currentlyEnabled = Boolean(channelNotifications[channel.channelId]);
-      const nextEnabled = !currentlyEnabled;
-      setChannelNotifications((prev) => {
-        const updated = { ...prev, [channel.channelId]: nextEnabled };
-        try {
-          window.localStorage.setItem(CHANNEL_NOTIFY_STORAGE_KEY, JSON.stringify(updated));
-        } catch {
-          // Ignore storage errors
-        }
-        return updated;
-      });
-
-      // Turning notifications ON also subscribes the user if not subscribed yet
-      const alreadySub = subscriptions.some((s) => s.channelId === channel.channelId);
-      if (nextEnabled && !alreadySub) {
-        try {
-          recordSubscribeInterest(channel.channelTitle);
-          const [, saved] = await Promise.all([
-            proxySubscribeChannel(channel.channelId),
-            saveLocalSubscription(clientUserKey, {
-              channelId: channel.channelId,
-              channelTitle: channel.channelTitle,
-              channelAvatarUrl: channel.channelAvatarUrl || '',
-              subscriberCount: channel.subscriberCount || '',
-              uploadsPlaylistId:
-                channel.uploadsPlaylistId ||
-                (channel.channelId.startsWith('UC')
-                  ? `UU${channel.channelId.slice(2)}`
-                  : channel.channelId),
-            }),
-          ]);
-          setSubscriptions((prev) => [
-            saved,
-            ...prev.filter((s) => s.channelId !== channel.channelId),
-          ]);
-        } catch {
-          // Non-fatal
-        }
-      }
-
-      addPersistentNotification({
-        kind: 'channel',
-        title: channel.channelTitle,
-        channelTitle: channel.channelTitle,
-        channelAvatarUrl: channel.channelAvatarUrl,
-        message: nextEnabled ? copy.channelNotifyOn : copy.channelNotifyOff,
-        tone: 'success',
-      });
-    },
-    [channelNotifications, clientUserKey, copy.channelNotifyOff, copy.channelNotifyOn, subscriptions]
-  );
 
   const handleOpenShort = useCallback((shortId: string, shortObj?: YouTubeVideo) => {
     // Keep Miniplayer persistent when navigating to Shorts; clear stale overlays & modals
@@ -2481,15 +2330,6 @@ export default function App() {
               <PWAInstallButton lang={lang} />
             </div>
 
-            <NotificationBellButton
-              lang={lang}
-              open={notificationCenterOpen}
-              onOpenChange={setNotificationCenterOpen}
-              refreshing={refreshingNotifications}
-              onRefreshNotifications={() => handleRefreshNotifications(true)}
-              onWatchVideo={handleWatchVideo}
-            />
-
             <LanguageFlagSwitch lang={lang} onSelect={setLang} />
 
             <button
@@ -2913,9 +2753,6 @@ export default function App() {
                 backgroundLoading={false}
                 hasMore={channelHasMore}
                 isSubscribed={isChannelSubscribed}
-                notificationsEnabled={Boolean(
-                  channelNotifications[activeChannelFilter.channelId]
-                )}
                 watchLater={watchLater}
                 onTabChange={setChannelTab}
                 onSortChange={setChannelSort}
@@ -2924,16 +2761,6 @@ export default function App() {
                 onLoadMore={() => void handleLoadMoreChannelVideos()}
                 onToggleSubscribe={() =>
                   void handleToggleSubscribeChannel({
-                    ...activeChannelFilter,
-                    channelTitle: channelMeta?.channelTitle || activeChannelFilter.channelTitle,
-                    channelAvatarUrl:
-                      channelMeta?.avatarUrl || activeChannelFilter.channelAvatarUrl,
-                    subscriberCount:
-                      channelMeta?.subscriberCount || activeChannelFilter.subscriberCount,
-                  })
-                }
-                onToggleNotifications={() =>
-                  void handleToggleChannelNotifications({
                     ...activeChannelFilter,
                     channelTitle: channelMeta?.channelTitle || activeChannelFilter.channelTitle,
                     channelAvatarUrl:
@@ -3589,23 +3416,6 @@ export default function App() {
             }}
           />
         )}
-
-      {/* Edge-to-Edge Full-Width Persistent Notification Toast Banner */}
-      <PersistentNotificationDock
-        lang={lang}
-        onWatchVideo={handleWatchVideo}
-        onOpenNotificationCenter={() => setNotificationCenterOpen(true)}
-        bottomOffsetMode={
-          !isFullWatchOpen &&
-          !playerBubbleMode &&
-          !(activeTab === 'shorts' && !activeChannelFilter) &&
-          (activeVideo || displayedHomeVideos.length > 0 || watchHistory.length > 0)
-            ? playerBarExpanded
-              ? 'expanded-player'
-              : 'compact-player'
-            : 'none'
-        }
-      />
     </div>
   );
 }

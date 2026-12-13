@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bell,
   Check,
   ChevronUp,
   Clock,
@@ -1459,7 +1458,7 @@ export const ShortsPlayerView: React.FC<ShortsPlayerViewProps> = ({
                           : 'bg-white text-[#0F0F0F] hover:bg-white/90'
                       }`}
                     >
-                      {isSub && <Bell className="w-3.5 h-3.5" />}
+                      {isSub && <Check className="w-3.5 h-3.5" />}
                       <span>{isSub ? copy.subscribed : copy.subscribe}</span>
                     </button>
                   </div>

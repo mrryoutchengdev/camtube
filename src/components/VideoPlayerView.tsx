@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -3277,7 +3276,7 @@ export const VideoPlayerView: React.FC<VideoPlayerViewProps> = ({
                       : 'bg-[#FF0000] text-white hover:bg-[#CC0000]'
                   }`}
                 >
-                  {isSubscribed && <Bell className="w-3.5 h-3.5 shrink-0" />}
+                  {isSubscribed && <Check className="w-3.5 h-3.5 shrink-0" />}
                   <span>{isSubscribed ? copy.subscribed : copy.subscribe}</span>
                 </button>
               </div>

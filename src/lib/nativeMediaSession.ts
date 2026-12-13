@@ -34,7 +34,6 @@ export interface NativePlaybackStatePayload {
 }
 
 interface CamTubeMediaSessionPlugin {
-  requestNotificationPermission(): Promise<void>;
   setBackgroundPlaybackEnabled(options: { enabled: boolean }): Promise<void>;
   updateMetadata(options: NativeMediaMetadataPayload): Promise<void>;
   updatePlaybackState(options: NativePlaybackStatePayload): Promise<void>;
@@ -53,11 +52,6 @@ export function isNativeAndroidMediaSessionAvailable(): boolean {
   } catch {
     return false;
   }
-}
-
-export function requestNativeNotificationPermission(): void {
-  if (!isNativeAndroidMediaSessionAvailable()) return;
-  void CamTubeMediaSession.requestNotificationPermission().catch(() => {});
 }
 
 export function setNativeBackgroundPlaybackEnabled(enabled: boolean): void {

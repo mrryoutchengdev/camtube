@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Bell,
-  BellOff,
-  BellRing,
   Check,
   Film,
   Flame,
@@ -40,7 +37,6 @@ interface ChannelPageViewProps {
   backgroundLoading?: boolean;
   hasMore: boolean;
   isSubscribed: boolean;
-  notificationsEnabled: boolean;
   watchLater: WatchLaterRecord[];
   onTabChange: (tab: ChannelContentTab) => void;
   onSortChange: (sort: ChannelSortOrder) => void;
@@ -48,7 +44,6 @@ interface ChannelPageViewProps {
   onRefresh: () => void;
   onLoadMore: () => void;
   onToggleSubscribe: () => void;
-  onToggleNotifications: () => void;
   onWatchVideo: (video: YouTubeVideo) => void;
   onOpenShort: (shortId: string, shortObj?: YouTubeVideo) => void;
   onToggleWatchLater: (video: YouTubeVideo) => void;
@@ -100,7 +95,6 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
   backgroundLoading = false,
   hasMore,
   isSubscribed,
-  notificationsEnabled,
   watchLater,
   onTabChange,
   onSortChange,
@@ -108,7 +102,6 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
   onRefresh,
   onLoadMore,
   onToggleSubscribe,
-  onToggleNotifications,
   onWatchVideo,
   onOpenShort,
   onToggleWatchLater,
@@ -501,27 +494,6 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
                   <UserPlus className="w-4 h-4 shrink-0" />
                 )}
                 <span>{isSubscribed ? copy.subscribed : copy.subscribe}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleNotifications}
-                aria-label={copy.channelNotifyLabel}
-                aria-pressed={notificationsEnabled}
-                title={notificationsEnabled ? copy.channelNotifyOn : copy.channelNotifyOff}
-                className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full border transition-colors shrink-0 cursor-pointer ${
-                  notificationsEnabled
-                    ? 'bg-[#FF0000] border-[#FF0000] text-white hover:bg-[#CC0000]'
-                    : 'bg-[#F2F2F2] dark:bg-[#272727] border-transparent text-[#0F0F0F] dark:text-[#F1F1F1] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F3F]'
-                }`}
-              >
-                {notificationsEnabled ? (
-                  <BellRing className="w-5 h-5" />
-                ) : isSubscribed ? (
-                  <Bell className="w-5 h-5" />
-                ) : (
-                  <BellOff className="w-5 h-5" />
-                )}
               </button>
             </div>
           </div>

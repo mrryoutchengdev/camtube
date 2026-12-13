@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BellOff, Tv } from 'lucide-react';
+import { Tv, UserMinus } from 'lucide-react';
 import { fetchChannelUploads } from '../lib/api.ts';
 import { t } from '../lib/i18n.ts';
 import type {
@@ -223,7 +223,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
             onClick={() => setUnsubscribeTarget(selectedSub)}
             className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-[#F2F2F2] dark:bg-[#272727] hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium text-[#0F0F0F] dark:text-[#F1F1F1] hover:text-[#FF0000] transition-colors shrink-0 cursor-pointer"
           >
-            <BellOff className="w-3.5 h-3.5" />
+            <UserMinus className="w-3.5 h-3.5" />
             <span>{copy.unsubscribe}</span>
           </button>
         </div>

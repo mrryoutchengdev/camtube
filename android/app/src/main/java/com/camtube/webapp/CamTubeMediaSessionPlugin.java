@@ -1,12 +1,7 @@
 package com.camtube.webapp;
 
-import android.Manifest;
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.os.Build;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -16,12 +11,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * Custom Capacitor plugin bridging the CamTubeApp web player and the native
- * Android MediaPlaybackService (MediaSessionCompat + MediaStyle notification).
+ * Android MediaPlaybackService (MediaSessionCompat + MediaStyle controls & widgets).
  */
 @CapacitorPlugin(name = "CamTubeMediaSession")
 public class CamTubeMediaSessionPlugin extends Plugin {
-    private static final int NOTIFICATION_PERMISSION_REQ_CODE = 4401;
-    private static volatile boolean notificationPermissionRequestedOnce = false;
 
     @Override
     public void load() {
@@ -43,30 +36,6 @@ public class CamTubeMediaSessionPlugin extends Plugin {
     protected void handleOnDestroy() {
         MediaPlaybackService.setActionListener(null);
         super.handleOnDestroy();
-    }
-
-    @PluginMethod
-    public void requestNotificationPermission(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Context ctx = getContext();
-            Activity activity = getActivity();
-            if (ctx != null && activity != null) {
-                boolean granted = ContextCompat.checkSelfPermission(
-                    ctx,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED;
-
-                if (!granted && !notificationPermissionRequestedOnce) {
-                    notificationPermissionRequestedOnce = true;
-                    ActivityCompat.requestPermissions(
-                        activity,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        NOTIFICATION_PERMISSION_REQ_CODE
-                    );
-                }
-            }
-        }
-        call.resolve();
     }
 
     @PluginMethod

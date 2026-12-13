@@ -6,7 +6,6 @@ import {
 import {
   addNativeMediaActionListener,
   isNativeAndroidMediaSessionAvailable,
-  requestNativeNotificationPermission,
   setNativeBackgroundPlaybackEnabled,
   stopNativeMediaSession,
   syncNativeMediaMetadata,
@@ -954,14 +953,11 @@ export function useBackgroundMediaSession(options: BackgroundMediaSessionOptions
     }
   }, [options.album, options.artist, options.artwork, options.title, options.videoId]);
 
-  // 1b. Sync native Android background keep-alive preference & notification permission
+  // 1b. Sync native Android background keep-alive preference
   useEffect(() => {
     if (!isNativeAndroidMediaSessionAvailable()) return;
     setNativeBackgroundPlaybackEnabled(options.enabled);
-    if (options.enabled && options.isPlaying) {
-      requestNativeNotificationPermission();
-    }
-  }, [options.enabled, options.isPlaying]);
+  }, [options.enabled]);
 
   // 1c. Shut down native Android MediaPlaybackService cleanly when player unmounts
   useEffect(() => {
