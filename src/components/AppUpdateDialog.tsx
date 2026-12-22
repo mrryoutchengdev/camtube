@@ -12,7 +12,7 @@ import {
 import type { Language } from '../types.ts';
 
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const INITIAL_DELAY_MS = 1500;
+const INITIAL_DELAY_MS = 300;
 
 interface AppUpdateDialogProps {
   lang: Language;

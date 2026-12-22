@@ -12,7 +12,6 @@ import {
 import { ABOUT_CONFIG, formatDisplayUrl } from '../config/aboutConfig.ts';
 import { t } from '../lib/i18n.ts';
 import type { Language } from '../types.ts';
-import { AppDownloadSuite } from './DownloadApkButton.tsx';
 import { LanguageFlagSwitch } from './FlagIcon.tsx';
 
 interface LibraryViewProps {
@@ -189,10 +188,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </section>
       </div>
 
-      {/* 3. ការកំណត់ & ទាញយកកម្មវិធី (Settings & App Downloads) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* App Settings */}
-        <section className="rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-4 sm:p-5 space-y-3">
+      {/* 3. ការកំណត់កម្មវិធី (App Settings) */}
+      <section className="rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2.5">
             <Settings className="w-5 h-5 text-[#0F0F0F] dark:text-[#F1F1F1]" />
             <h2 className="text-sm sm:text-base font-bold text-[#0F0F0F] dark:text-[#F1F1F1]">
@@ -306,34 +303,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }}
               />
             </div>
-          </div>
-        </section>
-
-        {/* Unified App Downloads (PWA, Android APK, Windows) */}
-        <section className="rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <img
-                src={ABOUT_CONFIG.logoPath}
-                alt={ABOUT_CONFIG.appName}
-                width={28}
-                height={28}
-                className="w-7 h-7 rounded-lg object-contain shrink-0"
-              />
-              <h2 className="text-sm sm:text-base font-bold text-[#0F0F0F] dark:text-[#F1F1F1]">
-                {lang === 'km' ? `ទាញយកកម្មវិធី ${ABOUT_CONFIG.appName}` : `Download ${ABOUT_CONFIG.appName}`}
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-[#606060] dark:text-[#AAAAAA] leading-relaxed">
-              {lang === 'km'
-                ? 'ទាញយក និងដំឡើង CamTube លើឧបករណ៍របស់អ្នក — កម្មវិធីវេប (PWA), Android OS APK និង Windows។'
-                : 'Download and install CamTube on your devices — Web App (PWA), Android OS APK, and Windows.'}
-            </p>
-          </div>
-
-          <AppDownloadSuite lang={lang} />
-        </section>
-      </div>
+        </div>
+      </section>
 
       {/* 4. Footer */}
       <footer className="pt-5 border-t border-[#E5E5E5] dark:border-[#272727] text-center">
