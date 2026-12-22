@@ -309,7 +309,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         </section>
 
-        {/* Unified Multi-Platform App Downloads (PWA, Android APK, iOS IPA, Windows, Mac) */}
+        {/* Unified App Downloads (PWA, Android APK, Windows) */}
         <section className="rounded-2xl bg-[#F2F2F2] dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] p-4 sm:p-5 flex flex-col justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
@@ -326,8 +326,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
             <p className="text-xs sm:text-sm text-[#606060] dark:text-[#AAAAAA] leading-relaxed">
               {lang === 'km'
-                ? 'ទាញយក និងដំឡើង CamTube លើគ្រប់ឧបករណ៍របស់អ្នក — កម្មវិធីវេប (PWA), Android OS APK, iOS IPA, Windows និង Mac។'
-                : 'Download and install CamTube on all your devices — Web App (PWA), Android OS APK, iOS IPA, Windows, and Mac.'}
+                ? 'ទាញយក និងដំឡើង CamTube លើឧបករណ៍របស់អ្នក — កម្មវិធីវេប (PWA), Android OS APK និង Windows។'
+                : 'Download and install CamTube on your devices — Web App (PWA), Android OS APK, and Windows.'}
             </p>
           </div>
 

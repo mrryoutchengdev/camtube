@@ -285,202 +285,11 @@ jobs:
             release-android/camtube-*.aab
           if-no-files-found: error
 
-  build-ios:
-    name: Build iOS (Release IPA)
-    needs: version-and-build
-    runs-on: macos-26
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - name: Checkout versioned release commit
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.version-and-build.outputs.release_sha }}
-
-      - name: Log Xcode environment
-        run: |
-          xcodebuild -version
-          xcode-select -p
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Resolve version from package.json (no "v" prefix)
-        id: pkg
-        run: |
-          VER="$(node -p "require('./package.json').version.trim().replace(/^v+/i, '')")"
-          if [ -z "$VER" ]; then
-            VER="${{ needs.version-and-build.outputs.ver }}"
-          fi
-          echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          echo "Resolved iOS release version: ${VER}"
-
-      - name: Install dependencies (with 3-attempt retry)
-        run: bash scripts/retry.sh 3 5 -- npm install --legacy-peer-deps
-
-      - name: Build web bundle for iOS (with 3-attempt retry)
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || env.DEFAULT_API_BASE_URL }}
-        run: |
-          bash scripts/retry.sh 3 5 -- npm run build
-          test -f dist/index.html || (echo "Error: dist/index.html missing after web build" && exit 1)
-
-      - name: Ensure Capacitor iOS project exists and sync (with 3-attempt retry)
-        run: |
-          if ! node -e "require.resolve('@capacitor/ios/package.json')" 2>/dev/null; then
-            CORE_VER=$(node -p "require('@capacitor/core/package.json').version")
-            bash scripts/retry.sh 3 5 -- npm install "@capacitor/ios@$CORE_VER" --legacy-peer-deps
-          fi
-          if [ ! -d "ios" ]; then
-            bash scripts/retry.sh 3 5 -- npx cap add ios
-          fi
-          node scripts/bump-version.mjs --sync
-          bash scripts/retry.sh 3 5 -- npx cap sync ios
-          test -f ios/App/App/public/index.html || (echo "Error: Capacitor iOS web assets missing after cap sync ios" && exit 1)
-
-      - name: Configure iOS Info.plist for Background Audio and Voice Search
-        run: |
-          PLIST="ios/App/App/Info.plist"
-          if [ -f "$PLIST" ]; then
-            /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$PLIST" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'CamTube uses the microphone for Khmer and English voice search.'" "$PLIST" 2>/dev/null || \
-              /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'CamTube uses the microphone for Khmer and English voice search.'" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Set :NSSpeechRecognitionUsageDescription 'CamTube uses speech recognition for Khmer and English voice search.'" "$PLIST" 2>/dev/null || \
-              /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'CamTube uses speech recognition for Khmer and English voice search.'" "$PLIST"
-          fi
-
-      - name: Resolve iOS native dependencies (CocoaPods / Swift Package Manager)
-        working-directory: ios/App
-        run: |
-          if [ -f "Podfile" ]; then
-            bash ../../scripts/retry.sh 3 10 -- bash -c "pod install --repo-update || pod install"
-          fi
-          if [ -d "App.xcworkspace" ]; then
-            bash ../../scripts/retry.sh 3 10 -- xcodebuild \
-              -workspace App.xcworkspace \
-              -scheme App \
-              -resolvePackageDependencies \
-              -clonedSourcePackagesDirPath build/SourcePackages \
-              -derivedDataPath build/DerivedData \
-              -skipPackagePluginValidation \
-              -skipMacroValidation
-          else
-            bash ../../scripts/retry.sh 3 10 -- xcodebuild \
-              -project App.xcodeproj \
-              -scheme App \
-              -resolvePackageDependencies \
-              -clonedSourcePackagesDirPath build/SourcePackages \
-              -derivedDataPath build/DerivedData \
-              -skipPackagePluginValidation \
-              -skipMacroValidation
-          fi
-
-      - name: Build unsigned iOS archive (with 3-attempt retry)
-        working-directory: ios/App
-        run: |
-          VER="${{ steps.pkg.outputs.version }}"
-          rm -rf build/App.xcarchive
-          if [ -d "App.xcworkspace" ]; then
-            bash ../../scripts/retry.sh 3 10 -- xcodebuild \
-              -workspace App.xcworkspace \
-              -scheme App \
-              -configuration Release \
-              -sdk iphoneos \
-              -destination 'generic/platform=iOS' \
-              -archivePath build/App.xcarchive \
-              -clonedSourcePackagesDirPath build/SourcePackages \
-              -derivedDataPath build/DerivedData \
-              -skipPackagePluginValidation \
-              -skipMacroValidation \
-              "MARKETING_VERSION=${VER}" \
-              VALIDATE_PRODUCT=NO \
-              CODE_SIGN_STYLE=Manual \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              AD_HOC_CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGN_IDENTITY="" \
-              EXPANDED_CODE_SIGN_IDENTITY="" \
-              PROVISIONING_PROFILE="" \
-              PROVISIONING_PROFILE_SPECIFIER="" \
-              DEVELOPMENT_TEAM="" \
-              clean archive
-          else
-            bash ../../scripts/retry.sh 3 10 -- xcodebuild \
-              -project App.xcodeproj \
-              -scheme App \
-              -configuration Release \
-              -sdk iphoneos \
-              -destination 'generic/platform=iOS' \
-              -archivePath build/App.xcarchive \
-              -clonedSourcePackagesDirPath build/SourcePackages \
-              -derivedDataPath build/DerivedData \
-              -skipPackagePluginValidation \
-              -skipMacroValidation \
-              "MARKETING_VERSION=${VER}" \
-              VALIDATE_PRODUCT=NO \
-              CODE_SIGN_STYLE=Manual \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              AD_HOC_CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGN_IDENTITY="" \
-              EXPANDED_CODE_SIGN_IDENTITY="" \
-              PROVISIONING_PROFILE="" \
-              PROVISIONING_PROFILE_SPECIFIER="" \
-              DEVELOPMENT_TEAM="" \
-              clean archive
-          fi
-
-      - name: Package unsigned IPA (Payload -> camtube-${VERSION}.ipa)
-        run: |
-          VER="${{ steps.pkg.outputs.version }}"
-          APP_PATH="$(find ios/App/build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -n 1)"
-          if [ -z "$APP_PATH" ]; then
-            APP_PATH="$(find ios/App/build -name '*.app' -type d 2>/dev/null | head -n 1)"
-          fi
-          if [ -z "$APP_PATH" ]; then
-            echo "Error: Could not locate compiled .app bundle inside ios/App/build"
-            exit 1
-          fi
-          rm -rf release-ios
-          mkdir -p release-ios/Payload
-          cp -R "$APP_PATH" release-ios/Payload/
-          (cd release-ios && zip -r -y "camtube-${VER}.ipa" Payload)
-          test -s "release-ios/camtube-${VER}.ipa" || (echo "Error: Packaged IPA is empty" && exit 1)
-          unzip -t "release-ios/camtube-${VER}.ipa" >/dev/null
-          ls -lh "release-ios/camtube-${VER}.ipa"
-
-      - name: Upload iOS IPA artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: camtube-ios
-          path: release-ios/camtube-*.ipa
-          if-no-files-found: error
-
   build-desktop:
-    name: Build Desktop (${{ matrix.platform }})
+    name: Build Desktop (Windows)
     needs: version-and-build
     timeout-minutes: 25
-    continue-on-error: ${{ matrix.platform == 'mac' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: win
-            artifact_name: camtube-desktop-windows
-            artifact_path: release-desktop/*.exe
-            build_cmd: npx electron-builder --win nsis --x64 --config.win.signAndEditExecutable=false --config.directories.output=release-desktop --publish never
-          - os: macos-15
-            platform: mac
-            artifact_name: camtube-desktop-macos
-            artifact_path: release-desktop/*.dmg
-            build_cmd: npx electron-builder --mac dmg --x64 --config.mac.hardenedRuntime=false --config.mac.gatekeeperAssess=false --config.dmg.sign=false --config.directories.output=release-desktop --publish never
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
@@ -503,32 +312,11 @@ jobs:
             bash scripts/retry.sh 3 5 -- npm install -D electron electron-builder --legacy-peer-deps
           fi
 
-      - name: Prepare desktop icons (PNG, ICO, ICNS)
+      - name: Prepare desktop icons (PNG, ICO)
         run: |
           mkdir -p build
           cp -f public/icon-512x512.png build/icon.png
           cp -f public/icon.ico build/icon.ico
-          if [ "${{ matrix.platform }}" = "mac" ]; then
-            ICONSET_DIR="${RUNNER_TEMP}/camtube.iconset"
-            rm -rf "$ICONSET_DIR"
-            mkdir -p "$ICONSET_DIR"
-            if sips -s format png -z 16 16     public/icon-512x512.png --out "${ICONSET_DIR}/icon_16x16.png" >/dev/null \
-              && sips -s format png -z 32 32     public/icon-512x512.png --out "${ICONSET_DIR}/icon_16x16@2x.png" >/dev/null \
-              && sips -s format png -z 32 32     public/icon-512x512.png --out "${ICONSET_DIR}/icon_32x32.png" >/dev/null \
-              && sips -s format png -z 64 64     public/icon-512x512.png --out "${ICONSET_DIR}/icon_32x32@2x.png" >/dev/null \
-              && sips -s format png -z 128 128   public/icon-512x512.png --out "${ICONSET_DIR}/icon_128x128.png" >/dev/null \
-              && sips -s format png -z 256 256   public/icon-512x512.png --out "${ICONSET_DIR}/icon_128x128@2x.png" >/dev/null \
-              && sips -s format png -z 256 256   public/icon-512x512.png --out "${ICONSET_DIR}/icon_256x256.png" >/dev/null \
-              && sips -s format png -z 512 512   public/icon-512x512.png --out "${ICONSET_DIR}/icon_256x256@2x.png" >/dev/null \
-              && sips -s format png -z 512 512   public/icon-512x512.png --out "${ICONSET_DIR}/icon_512x512.png" >/dev/null \
-              && sips -s format png -z 1024 1024 public/icon-512x512.png --out "${ICONSET_DIR}/icon_512x512@2x.png" >/dev/null \
-              && iconutil -c icns "$ICONSET_DIR" -o build/icon.icns; then
-              echo "Generated build/icon.icns via iconutil."
-            else
-              echo "::warning::iconutil failed; electron-builder will use build/icon.png directly."
-              rm -f build/icon.icns
-            fi
-          fi
           test -s build/icon.png || (echo "Error: build/icon.png missing" && exit 1)
           test -s build/icon.ico || (echo "Error: build/icon.ico missing" && exit 1)
           ls -lh build
@@ -541,40 +329,30 @@ jobs:
           test -f dist/index.html || (echo "Error: dist/index.html missing after vite build" && exit 1)
           ls -la dist
 
-      - name: Package Desktop installer (with 3-attempt retry)
+      - name: Package Windows installer (with 3-attempt retry)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           WIN_CSC_LINK: ''
-          MAC_CSC_LINK: ''
         run: |
-          EXTRA_ARGS=""
-          if [ "${{ matrix.platform }}" = "mac" ] && [ ! -s build/icon.icns ]; then
-            EXTRA_ARGS="--config.mac.icon=build/icon.png"
-          fi
-          bash scripts/retry.sh 3 10 -- ${{ matrix.build_cmd }} $EXTRA_ARGS
+          bash scripts/retry.sh 3 10 -- npx electron-builder --win nsis --x64 --config.win.signAndEditExecutable=false --config.directories.output=release-desktop --publish never
           ls -lh release-desktop
-          if [ "${{ matrix.platform }}" = "mac" ]; then
-            test -n "$(find release-desktop -maxdepth 1 -type f -name '*.dmg' -size +0c | head -n 1)" || (echo "Error: macOS .dmg installer was not produced" && exit 1)
-          else
-            test -n "$(find release-desktop -maxdepth 1 -type f -name '*.exe' -size +0c | head -n 1)" || (echo "Error: Windows .exe installer was not produced" && exit 1)
-          fi
+          test -n "$(find release-desktop -maxdepth 1 -type f -name '*.exe' -size +0c | head -n 1)" || (echo "Error: Windows .exe installer was not produced" && exit 1)
 
-      - name: Upload Desktop installer artifact
+      - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_path }}
+          name: camtube-desktop-windows
+          path: release-desktop/*.exe
           if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
-    needs: [version-and-build, build-android, build-ios, build-desktop]
+    needs: [version-and-build, build-android, build-desktop]
     if: >-
       ${{ always() &&
           needs.version-and-build.result == 'success' &&
           (needs.build-android.result == 'success' ||
-           needs.build-desktop.result == 'success' ||
-           needs.build-ios.result == 'success') }}
+           needs.build-desktop.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -585,25 +363,11 @@ jobs:
           name: camtube-android
           path: release-all
 
-      - name: Download iOS IPA artifact
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: camtube-ios
-          path: release-all
-
       - name: Download Windows installer artifact
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: camtube-desktop-windows
-          path: release-all
-
-      - name: Download macOS installer artifact (x64)
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: camtube-desktop-macos
           path: release-all
 
       - name: Verify available production release binaries
@@ -613,7 +377,7 @@ jobs:
           ls -lh release-all
 
           FOUND=0
-          for ext in apk aab exe dmg ipa; do
+          for ext in apk aab exe; do
             MATCH="$(find release-all -maxdepth 1 -type f -name "*.${ext}" -size +0c | head -n 1)"
             if [ -n "$MATCH" ]; then
               echo "Verified *.${ext}: $(basename "$MATCH")"
@@ -641,5 +405,3 @@ jobs:
             release-all/*.apk
             release-all/*.aab
             release-all/*.exe
-            release-all/*.dmg
-            release-all/*.ipa
