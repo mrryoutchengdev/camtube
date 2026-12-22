@@ -3,7 +3,7 @@ import groovy.json.JsonSlurper
 apply plugin: 'com.android.application'
 
 def pkgFile = file('../../package.json')
-def fallbackPkgVersion = '1.0.2'
+def fallbackPkgVersion = '1.0.0'
 def resolvedAppVersion = fallbackPkgVersion
 if (pkgFile.exists()) {
     def pkgJson = new JsonSlurper().parseText(pkgFile.text)
@@ -29,8 +29,8 @@ android {
         applicationId "com.camtube.webapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 103
-        versionName "1.0.2"
+        versionCode 100
+        versionName "1.0.0"
         if (resolvedAppVersion && resolvedAppVersion != "1.0.0") {
             versionName resolvedAppVersion
         }
