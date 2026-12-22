@@ -288,7 +288,7 @@ jobs:
   build-ios:
     name: Build iOS (Release IPA)
     needs: version-and-build
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 25
     continue-on-error: true
     steps:
@@ -475,7 +475,7 @@ jobs:
             artifact_name: camtube-desktop-windows
             artifact_path: release-desktop/*.exe
             build_cmd: npx electron-builder --win nsis --x64 --config.win.signAndEditExecutable=false --config.directories.output=release-desktop --publish never
-          - os: macos-14
+          - os: macos-15
             platform: mac
             artifact_name: camtube-desktop-macos
             artifact_path: release-desktop/*.dmg
