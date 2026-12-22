@@ -21,6 +21,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { AppUpdateDialog } from './components/AppUpdateDialog.tsx';
 import { ChannelPageView } from './components/ChannelPageView.tsx';
 import { LanguageFlagSwitch } from './components/FlagIcon.tsx';
 import { HomePlaybackWidget } from './components/HomePlaybackWidget.tsx';
@@ -3416,6 +3417,8 @@ export default function App() {
             }}
           />
         )}
+      {/* Automatic In-App New Version Alert Dialog */}
+      <AppUpdateDialog lang={lang} />
     </div>
   );
 }

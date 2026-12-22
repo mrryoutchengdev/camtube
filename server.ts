@@ -724,7 +724,7 @@ export function createApiApp(): express.Express {
   // Live source-code version endpoint (single source of truth: package.json, no leading "v")
   app.get('/api/app-version', (_req, res) => {
     setNoCacheHeaders(res);
-    let pkgVersion = '1.0.1';
+    let pkgVersion = '1.0.0';
     try {
       const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
       const parsed = JSON.parse(pkgRaw) as { version?: unknown };
@@ -744,9 +744,7 @@ export function createApiApp(): express.Express {
       platforms: {
         pwa: pkgVersion,
         android: pkgVersion,
-        ios: pkgVersion,
         windows: pkgVersion,
-        mac: pkgVersion,
       },
     });
   });
