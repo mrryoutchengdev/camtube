@@ -151,51 +151,45 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-37/android.jar" || (echo "Error: Android 17 (API 37) platform jar missing." && ls -la "$ANDROID_HOME/platforms" && exit 1)
           ls -la "$ANDROID_HOME/platforms" | grep -E 'android-3[67]' || true
 
-      - name: Restore consistent fallback Android signing keystore (when no secret is set)
-        uses: actions/cache@v5
-        with:
-          path: ~/.android/release.keystore
-          key: camtube-android-release-keystore-v1
-
-      - name: Configure Android signing keystore (release secret or consistent fallback)
+      - name: Configure Android release signing keystore (required GitHub Secrets)
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           SECRET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SECRET_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_KEYSTORE_PASSWORD" ] && [ -n "$SECRET_KEY_ALIAS" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            KEYSTORE_FILE="${RUNNER_TEMP}/release.keystore"
-            printf '%s' "$SECRET_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
-            echo "Using production release keystore from GitHub Secrets."
-          else
-            mkdir -p "$HOME/.android"
-            FALLBACK_KEYSTORE="$HOME/.android/release.keystore"
-            FALLBACK_PASS="camtube-release-store"
-            FALLBACK_ALIAS="camtube-release"
-            if [ ! -f "$FALLBACK_KEYSTORE" ]; then
-              keytool -genkeypair -v \
-                -keystore "$FALLBACK_KEYSTORE" \
-                -storepass "$FALLBACK_PASS" \
-                -alias "$FALLBACK_ALIAS" \
-                -keypass "$FALLBACK_PASS" \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=CamTubeApp,O=CamTubeApp,C=KH"
-              echo "Generated new fallback release.keystore (cached for future in-place updates)."
-            else
-              echo "Reusing cached consistent fallback release.keystore."
-            fi
-            echo "ANDROID_KEYSTORE_PATH=${FALLBACK_KEYSTORE}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=${FALLBACK_ALIAS}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
+          MISSING=""
+          [ -z "$SECRET_KEYSTORE_BASE64" ] && MISSING="${MISSING} ANDROID_KEYSTORE_BASE64"
+          [ -z "$SECRET_KEYSTORE_PASSWORD" ] && MISSING="${MISSING} ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$SECRET_KEY_ALIAS" ] && MISSING="${MISSING} ANDROID_KEY_ALIAS"
+          [ -z "$SECRET_KEY_PASSWORD" ] && MISSING="${MISSING} ANDROID_KEY_PASSWORD"
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required Android release signing GitHub Secrets:${MISSING}"
+            echo "Configure all 4 repository secrets under Settings -> Secrets and variables -> Actions before building a Google Play release."
+            exit 1
           fi
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/release.keystore"
+          printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE" || {
+            echo "::error::Decoded ANDROID_KEYSTORE_BASE64 is empty."
+            exit 1
+          }
+
+          keytool -list \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$SECRET_KEYSTORE_PASSWORD" \
+            -alias "$SECRET_KEY_ALIAS" >/dev/null || {
+              echo "::error::Unable to open release keystore or find alias '${SECRET_KEY_ALIAS}'. Verify ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS."
+              exit 1
+            }
+
+          echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
+          echo "Verified official production release keystore from GitHub Secrets."
 
       - name: Install dependencies (with 3-attempt retry)
         run: bash scripts/retry.sh 3 5 -- npm install --legacy-peer-deps
@@ -278,11 +272,11 @@ jobs:
             echo "APK manifest summary:"
             "$AAPT2" dump badging "release-android/camtube-${VER}.apk" | head -n 12
           fi
-          echo "Android App Links SHA-256 fingerprint (for public/.well-known/assetlinks.json):"
+          echo "Google Play & Android App Links certificate fingerprints (public):"
           keytool -list -v \
             -keystore "$ANDROID_KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | grep -i "SHA256:" || true
+            -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | grep -iE "SHA(1|256):" || true
 
           echo "Verifying AAB signature with jarsigner..."
           if ! jarsigner -verify "$AAB_OUT" | grep -qi "jar verified"; then
