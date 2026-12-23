@@ -3,13 +3,24 @@ package com.camtube.webapp;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,6 +33,7 @@ public class MainActivity extends BridgeActivity {
     private boolean orientationBridgeAttached = false;
     private boolean shareBridgeAttached = false;
     private boolean deepLinkBridgeAttached = false;
+    private boolean systemBarsBridgeAttached = false;
     private volatile String pendingShareJson = null;
     private volatile String pendingDeepLinkUrl = null;
 
@@ -31,6 +43,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        setupUnifiedSystemBarInsets();
         configureWebViewForBackgroundPlayback();
         handleIncomingShareIntent(getIntent(), false);
         handleIncomingDeepLinkIntent(getIntent(), false);
@@ -137,6 +150,97 @@ public class MainActivity extends BridgeActivity {
         if (!deepLinkBridgeAttached) {
             webView.addJavascriptInterface(new DeepLinkBridge(), "CamTubeDeepLink");
             deepLinkBridgeAttached = true;
+        }
+        if (!systemBarsBridgeAttached) {
+            webView.addJavascriptInterface(new SystemBarsBridge(), "CamTubeSystemBars");
+            systemBarsBridgeAttached = true;
+        }
+    }
+
+    private void setupUnifiedSystemBarInsets() {
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+
+        applyLegacyTransparentSystemBars(window);
+
+        boolean systemDark =
+            (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES;
+        applySystemBarTheme(systemDark ? 0xFF0F0F0F : 0xFFFFFFFF, systemDark);
+
+        View contentView = findViewById(android.R.id.content);
+        if (contentView == null) return;
+
+        ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+            Insets systemBars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            boolean keyboardVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime());
+            int bottomPadding = keyboardVisible
+                ? Math.max(systemBars.bottom, ime.bottom)
+                : systemBars.bottom;
+
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomPadding);
+
+            // Zero out system bar, cutout, and IME insets so WebView never applies double padding
+            return new WindowInsetsCompat.Builder(windowInsets)
+                .setInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(0, 0, 0, 0)
+                )
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build();
+        });
+        ViewCompat.requestApplyInsets(contentView);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyLegacyTransparentSystemBars(Window window) {
+        if (Build.VERSION.SDK_INT < 35) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
+    }
+
+    private void applySystemBarTheme(int bgColor, boolean isDarkSurface) {
+        Window window = getWindow();
+        View decorView = window.getDecorView();
+        decorView.setBackgroundColor(bgColor);
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            contentView.setBackgroundColor(bgColor);
+        }
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(window, decorView);
+        controller.setAppearanceLightStatusBars(!isDarkSurface);
+        controller.setAppearanceLightNavigationBars(!isDarkSurface);
+    }
+
+    private final class SystemBarsBridge {
+        @JavascriptInterface
+        public void setTheme(String bgHex, boolean isDarkSurface) {
+            if (bgHex == null || !bgHex.matches("^#[0-9a-fA-F]{6}$")) {
+                return;
+            }
+            final int parsedColor = Color.parseColor(bgHex);
+            runOnUiThread(() -> applySystemBarTheme(parsedColor, isDarkSurface));
         }
     }
 
