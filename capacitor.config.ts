@@ -8,8 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     iosScheme: 'capacitor',
     allowNavigation: [
-      'camtubeapp.vercel.app',
       'camtube.vercel.app',
+      'camtubeapp.vercel.app',
       '*.vercel.app',
       'www.youtube-nocookie.com',
       'www.youtube.com',

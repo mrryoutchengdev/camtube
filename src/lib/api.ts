@@ -47,7 +47,7 @@ const DEVICE_KEY_STORAGE = 'camtube_device_profile_id';
 const LEGACY_DEVICE_KEY_STORAGE = 'khmtube_device_profile_id';
 const API_BASE_OVERRIDE_STORAGE = 'camtube_api_base_url';
 const CACHED_KEYWORDS_STORAGE = 'camtube_feed_keywords_cache_v1';
-const DEFAULT_HOSTED_API_BASE = 'https://camtubeapp.vercel.app';
+const DEFAULT_HOSTED_API_BASE = 'https://camtube.vercel.app';
 const MAX_CLIENT_KEYWORDS = 500;
 
 const DEFAULT_CLIENT_KEYWORDS: string[] = [

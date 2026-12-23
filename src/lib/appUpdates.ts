@@ -1,7 +1,7 @@
 import { resolveApiUrl } from './api.ts';
 
 const REPO_SLUG_REGEX = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
-const DEFAULT_RELEASE_REPO = 'mrryoutchengdev/camtubeapp';
+const DEFAULT_RELEASE_REPO = 'mrryoutchengdev/camtube';
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)/;
 const RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
 const DISMISSED_VERSION_STORAGE_KEY = 'camtube_dismissed_update_version';

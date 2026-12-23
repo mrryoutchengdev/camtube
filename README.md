@@ -2,7 +2,7 @@
 
 **CamTubeApp** គឺជាកម្មវិធីទស្សនាវីដេអូ YouTube ទំនើប និងស្តាប់កម្សាន្ត **ដោយគ្មានពាណិជ្ជកម្មរំខាន (Ad-Free)** សម្រាប់ប្រើប្រាស់នៅលើទូរសព្ទ កុំព្យូទ័រ និងវេបសាយ។
 
-🌐 **ចូលប្រើប្រាស់ផ្ទាល់លើវេបសាយ៖** [https://camtubeapp.vercel.app](https://camtubeapp.vercel.app)
+🌐 **ចូលប្រើប្រាស់ផ្ទាល់លើវេបសាយ៖** [https://camtube.vercel.app](https://camtube.vercel.app)
 
 ---
 
@@ -15,8 +15,8 @@
 ---
 
 ## 📥 ទាញយកកម្មវិធី (Download)
-អ្នកអាចដំឡើងកម្មវិធី **CamTubeApp** តាមរយៈគេហទំព័រផ្ទាល់ ឬទាញយកឯកសារដំឡើងសម្រាប់ឧបករណ៍របស់អ្នកនៅក្នុងផ្នែក **[Releases](https://github.com/mrryoutchengdev/camtubeapp/releases)**៖
-* **Web / PWA:** បើក [camtubeapp.vercel.app](https://camtubeapp.vercel.app) រួចចុច *Add to Home Screen* ឬ *Install*។
+អ្នកអាចដំឡើងកម្មវិធី **CamTubeApp** តាមរយៈគេហទំព័រផ្ទាល់ ឬទាញយកឯកសារដំឡើងសម្រាប់ឧបករណ៍របស់អ្នកនៅក្នុងផ្នែក **[Releases](https://github.com/mrryoutchengdev/camtube/releases)**៖
+* **Web / PWA:** បើក [camtube.vercel.app](https://camtube.vercel.app) រួចចុច *Add to Home Screen* ឬ *Install*។
 * **Android:** ទាញយកឯកសារ `.apk` ពីផ្ទាំង Releases។
 * **Windows:** ទាញយកឯកសារ `CamTubeApp-Setup.exe` ពីផ្ទាំង Releases។
 * **Mac:** ទាញយកឯកសារ `CamTube.dmg` ពីផ្ទាំង Releases។

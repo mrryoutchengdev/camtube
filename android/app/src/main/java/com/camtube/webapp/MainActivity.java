@@ -355,10 +355,10 @@ public class MainActivity extends BridgeActivity {
         String host = uri.getHost();
         if (host == null) return false;
         String lowerHost = host.toLowerCase();
-        return "camtubeapp.vercel.app".equals(lowerHost)
-            || "www.camtubeapp.vercel.app".equals(lowerHost)
-            || "camtube.vercel.app".equals(lowerHost)
-            || "www.camtube.vercel.app".equals(lowerHost);
+        return "camtube.vercel.app".equals(lowerHost)
+            || "www.camtube.vercel.app".equals(lowerHost)
+            || "camtubeapp.vercel.app".equals(lowerHost)
+            || "www.camtubeapp.vercel.app".equals(lowerHost);
     }
 
     private void handleIncomingDeepLinkIntent(Intent intent, boolean dispatchImmediately) {
