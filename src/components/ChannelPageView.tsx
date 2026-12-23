@@ -671,7 +671,7 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
                       onClick={() => void handleOpenPlaylist(pl)}
                       className="group text-left rounded-2xl overflow-hidden bg-white dark:bg-[#181818] border border-[#E5E5E5] dark:border-[#272727] hover:border-[#CCCCCC] dark:hover:border-[#3F3F3F] transition-colors cursor-pointer cv-card"
                     >
-                      <div className="relative aspect-video bg-[#1E1E1E] overflow-hidden">
+                      <div className="relative w-full aspect-video bg-[#1E1E1E] overflow-hidden">
                         {pl.thumbnailUrl ? (
                           <img
                             src={pl.thumbnailUrl}

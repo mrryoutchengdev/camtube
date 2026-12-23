@@ -68,10 +68,10 @@ const YOUTUBE_PLAYLIST_ID_RE = /^[a-zA-Z0-9_-]{10,64}$/;
 const YOUTUBE_HANDLE_RE = /^@[a-zA-Z0-9._-]{2,64}$/;
 
 const SUPPORTED_APP_LINK_HOSTS = new Set([
-  'camtubeapp.vercel.app',
-  'www.camtubeapp.vercel.app',
   'camtube.vercel.app',
   'www.camtube.vercel.app',
+  'camtubeapp.vercel.app',
+  'www.camtubeapp.vercel.app',
 ]);
 
 function parseStartSeconds(raw: string | null): number | undefined {
@@ -110,7 +110,7 @@ function isAllowedHostOrOrigin(parsed: URL): boolean {
 
 /**
  * Parses an incoming CamTube App Link or web route URL
- * (supporting both https://camtubeapp.vercel.app and https://camtube.vercel.app)
+ * (supporting https://camtube.vercel.app and legacy https://camtubeapp.vercel.app)
  * into a structured in-app navigation target.
  */
 export function parseCamTubeDeepLink(rawUrl: string | null | undefined): ParsedDeepLink | null {
@@ -124,7 +124,7 @@ export function parseCamTubeDeepLink(rawUrl: string | null | undefined): ParsedD
       const origin =
         typeof window !== 'undefined' && window.location?.origin
           ? window.location.origin
-          : 'https://camtubeapp.vercel.app';
+          : 'https://camtube.vercel.app';
       parsed = new URL(trimmed, origin);
     } else {
       parsed = new URL(trimmed);

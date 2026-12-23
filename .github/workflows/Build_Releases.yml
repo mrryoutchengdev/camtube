@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  DEFAULT_API_BASE_URL: https://camtubeapp.vercel.app
+  DEFAULT_API_BASE_URL: https://camtube.vercel.app
 
 jobs:
   version-and-build:

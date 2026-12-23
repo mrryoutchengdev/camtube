@@ -2804,7 +2804,7 @@ export default function App() {
               >
                 {/* Sticky Horizontal Category Chips Bar */}
                 <div className="sticky top-0 z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 sm:px-6 py-2.5">
+                  <div className="flex items-center camtube-chip-row overflow-x-auto no-scrollbar px-3 sm:px-6 py-2.5">
                     {HOME_CATEGORY_CHIPS.map((cat) => {
                       const selected = !activeChannelFilter && !committedQuery && category === cat;
                       return (

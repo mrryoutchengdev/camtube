@@ -382,8 +382,8 @@ function isAllowedCorsOrigin(origin: string): boolean {
     const parsed = new URL(origin);
     if (
       parsed.protocol === 'https:' &&
-      (parsed.hostname === 'camtubeapp.vercel.app' ||
-        parsed.hostname === 'camtub.vercel.app' ||
+      (parsed.hostname === 'camtube.vercel.app' ||
+        parsed.hostname === 'camtubeapp.vercel.app' ||
         parsed.hostname.endsWith('.vercel.app') ||
         parsed.hostname.endsWith('.run.app'))
     ) {

@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  DEFAULT_API_BASE_URL: https://camtubeapp.vercel.app
+  DEFAULT_API_BASE_URL: https://camtube.vercel.app
 
 jobs:
   build-debug-apk:

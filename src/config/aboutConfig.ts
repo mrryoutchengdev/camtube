@@ -1,7 +1,7 @@
 /**
  * CamTubeApp — Centralized "About Us" Configuration
  * -------------------------------------------------------------------------
- * Edit the values below directly in GitHub (`mrryoutchengdev/camtubeapp`)
+ * Edit the values below directly in GitHub (`mrryoutchengdev/camtube`)
  * to update the App Information, Contact & Social Links, and Footer
  * copyright shown on the read-only "About Us" (អំពីយើង) screen.
  *
@@ -36,7 +36,7 @@ export const ABOUT_CONFIG: AboutAppConfig = {
   appName: 'CamTubeApp',
   version: RESOLVED_APP_VERSION,
   logoPath: '/logo.png',
-  websiteUrl: 'https://camtubeapp.vercel.app',
+  websiteUrl: 'https://camtube.vercel.app',
   facebookUrl: 'https://www.facebook.com/share/1AEyh2pd39/',
   telegramUrl: 'https://t.me/mrryoutchengdev',
   copyright: 'Copyright © 2026 CamTubeApp',
