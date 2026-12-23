@@ -374,7 +374,7 @@ export const HomePlaybackWidget: React.FC<HomePlaybackWidgetProps> = ({
         <button
           type="button"
           onClick={handleOpenFullPlayer}
-          className="relative w-14 sm:w-16 aspect-video rounded-md overflow-hidden bg-[#212121] shrink-0 cursor-pointer"
+          className="relative w-14 h-8 sm:w-16 sm:h-9 rounded-md overflow-hidden bg-[#212121] shrink-0 cursor-pointer"
           aria-label={copy.homeWidgetOpenPlayer}
         >
           <VideoThumbnail

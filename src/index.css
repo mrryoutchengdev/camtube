@@ -4,8 +4,33 @@
 @supports not (aspect-ratio: 16 / 9) {
   .aspect-video {
     position: relative;
+  }
+  .aspect-video.w-full:not(.sm\:w-40) {
     height: 0;
     padding-bottom: 56.25%;
+  }
+  .aspect-video.w-20 {
+    height: 2.8125rem;
+  }
+  .aspect-video.w-24 {
+    height: 3.375rem;
+  }
+  .aspect-video.w-36 {
+    height: 5.0625rem;
+  }
+  .aspect-video.w-40 {
+    height: 5.625rem;
+  }
+  @media (min-width: 640px) {
+    .aspect-video.sm\:w-28 {
+      height: 3.9375rem;
+    }
+    .aspect-video.sm\:w-40 {
+      height: 5.625rem;
+    }
+    .aspect-video.sm\:w-44 {
+      height: 6.1875rem;
+    }
   }
   .aspect-video > img,
   .aspect-video > iframe,
