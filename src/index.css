@@ -113,6 +113,31 @@
   bottom: calc(3.5rem + max(0.5rem, var(--safe-area-bottom)) + 0.75rem);
 }
 
+/* Native Android handles system bar, cutout, and IME insets once in MainActivity.java.
+   Force CSS safe-area vars and bottom-nav extra gap to 0 so OEM/WebView variants never double-pad. */
+html.capacitor-android {
+  --safe-area-top: 0px;
+  --safe-area-bottom: 0px;
+  --safe-area-left: 0px;
+  --safe-area-right: 0px;
+}
+
+html.capacitor-android .pb-safe {
+  padding-bottom: 0;
+}
+
+html.capacitor-android .bottom-nav-flush {
+  bottom: 3.5rem;
+}
+
+html.capacitor-android .bottom-nav-offset {
+  bottom: calc(3.5rem + 0.5rem);
+}
+
+html.capacitor-android .bottom-banner-offset {
+  bottom: calc(3.5rem + 0.75rem);
+}
+
 /* Smooth GPU-accelerated feed rendering on mobile WebViews */
 .cv-card {
   content-visibility: auto;

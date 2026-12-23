@@ -2,16 +2,36 @@ import { useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
+declare global {
+  interface Window {
+    CamTubeSystemBars?: {
+      setTheme?: (bgHex: string, isDarkSurface: boolean) => void;
+    };
+  }
+}
+
 /**
- * Synchronizes the native Android/iOS Status Bar and Web/PWA theme-color meta tags
- * with the active Dark/Light theme and full-bleed top-pinned Video Player state:
- * - Watch View (`forceBlack = true`): Pure `#000000` with light/white status bar icons
- *   so the video player pins seamlessly to the very top edge with zero white gap.
- * - Dark Mode: Light/white status bar icons on `#0F0F0F` dark background.
- * - Light Mode: Dark status bar icons on `#FFFFFF` light background.
+ * Synchronizes the native Android/iOS Status Bar, Navigation Bar, and Web/PWA theme-color
+ * meta tags with the active Dark/Light theme and full-bleed top-pinned Video Player state:
+ * - Watch View (`forceBlack = true`): Pure `#000000` with light/white system bar icons.
+ * - Dark Mode: Light/white icons on `#0F0F0F` dark background.
+ * - Light Mode: Dark icons on `#FFFFFF` light background.
+ *
+ * On native Android, `MainActivity.java` handles system bar & display cutout insets once
+ * natively; adding `capacitor-android` on `<html>` guarantees CSS safe-area padding stays
+ * at `0px` so older or OEM WebViews (MIUI/HyperOS/ColorOS) never double-pad the header or nav bar.
  */
 export function useStatusBarTheme(darkMode: boolean, forceBlack = false): void {
   useEffect(() => {
+    const isNative = Capacitor.isNativePlatform();
+    const platform = isNative ? Capacitor.getPlatform() : 'web';
+
+    if (platform === 'android') {
+      document.documentElement.classList.add('capacitor-android');
+    } else {
+      document.documentElement.classList.remove('capacitor-android');
+    }
+
     const isDarkSurface = forceBlack || darkMode;
     const bgHex = forceBlack ? '#000000' : darkMode ? '#0F0F0F' : '#FFFFFF';
 
@@ -41,16 +61,22 @@ export function useStatusBarTheme(darkMode: boolean, forceBlack = false): void {
       // Ignore DOM meta update errors
     }
 
-    // 2. Update Capacitor native Android & iOS Status Bar dynamically
-    if (!Capacitor.isNativePlatform()) return;
+    // 2. Update native Android / iOS system bars
+    if (!isNative) return;
 
-    const platform = Capacitor.getPlatform();
+    if (platform === 'android') {
+      try {
+        if (typeof window.CamTubeSystemBars?.setTheme === 'function') {
+          window.CamTubeSystemBars.setTheme(bgHex, isDarkSurface);
+          return;
+        }
+      } catch {
+        // Fall through to StatusBar style fallback below
+      }
+    }
+
     void (async () => {
       try {
-        if (platform === 'android') {
-          await StatusBar.setOverlaysWebView({ overlay: false });
-          await StatusBar.setBackgroundColor({ color: bgHex });
-        }
         // Style.Dark  => Light/White text & icons (for dark/black backgrounds)
         // Style.Light => Dark/Black text & icons (for light backgrounds)
         await StatusBar.setStyle({
