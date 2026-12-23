@@ -104,6 +104,8 @@
     "@types/react-dom": "^19.3.0",
     "electron": "^35.1.5",
     "electron-builder": "^26.0.12",
+    "lightningcss": "^1.33.0",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"

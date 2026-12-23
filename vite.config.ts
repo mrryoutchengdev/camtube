@@ -10,10 +10,134 @@ import {VitePWA, type ManifestOptions} from 'vite-plugin-pwa';
 /**
  * Ensures compiled Tailwind v4 CSS works on Android 8–10 System WebViews (Chrome 70+):
  * 1. Unwraps `@layer` blocks in cascade order (Chrome < 99 ignores `@layer`).
- * 2. Adds `vh` fallbacks immediately before `dvh` declarations (Chrome < 108 ignores `dvh`).
- * 3. Runs LightningCSS targeting Chrome 70 / Safari 13 to downgrade `oklch()` colors to RGB/hex.
+ * 2. Expands `:is()` / `:where()` selectors into standard selector lists (Chrome < 88 ignores them).
+ * 3. Adds physical fallbacks before logical properties and `vh` fallbacks before `dvh` declarations.
+ * 4. Runs LightningCSS targeting Chrome 70 / Safari 14 to downgrade `oklch()` colors to RGB/hex.
  */
 function androidLegacyCssCompat(): Plugin {
+  const splitTopLevel = (val: string, sep: 'space' | 'comma'): string[] => {
+    const parts: string[] = [];
+    let cur = '';
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let quote: string | null = null;
+    for (let i = 0; i < val.length; i += 1) {
+      const ch = val[i];
+      if (quote) {
+        cur += ch;
+        if (ch === '\\' && i + 1 < val.length) {
+          cur += val[i + 1];
+          i += 1;
+        } else if (ch === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        cur += ch;
+        continue;
+      }
+      if (ch === '\\' && i + 1 < val.length) {
+        cur += ch + val[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+      else if (ch === '[') bracketDepth += 1;
+      else if (ch === ']' && bracketDepth > 0) bracketDepth -= 1;
+      const isSep =
+        parenDepth === 0 &&
+        bracketDepth === 0 &&
+        (sep === 'comma' ? ch === ',' : /\s/.test(ch));
+      if (isSep) {
+        if (cur.trim()) {
+          parts.push(sep === 'comma' ? cur.trim() : cur);
+        }
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) parts.push(sep === 'comma' ? cur.trim() : cur);
+    return parts;
+  };
+
+  const findIsWhere = (sel: string): {start: number; openEnd: number; close: number} | null => {
+    let bracketDepth = 0;
+    let quote: string | null = null;
+    for (let i = 0; i < sel.length; i += 1) {
+      const ch = sel[i];
+      if (quote) {
+        if (ch === '\\' && i + 1 < sel.length) i += 1;
+        else if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === '\\' && i + 1 < sel.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === '[') bracketDepth += 1;
+      else if (ch === ']' && bracketDepth > 0) bracketDepth -= 1;
+      if (bracketDepth !== 0) continue;
+
+      let matchLen = 0;
+      if (sel.startsWith(':where(', i)) matchLen = 7;
+      else if (sel.startsWith(':is(', i)) matchLen = 4;
+      if (!matchLen) continue;
+
+      let depth = 1;
+      let innerQuote: string | null = null;
+      let j = i + matchLen;
+      while (j < sel.length && depth > 0) {
+        const c = sel[j];
+        if (innerQuote) {
+          if (c === '\\' && j + 1 < sel.length) j += 1;
+          else if (c === innerQuote) innerQuote = null;
+        } else if (c === '"' || c === "'") {
+          innerQuote = c;
+        } else if (c === '\\' && j + 1 < sel.length) {
+          j += 1;
+        } else if (c === '(') {
+          depth += 1;
+        } else if (c === ')') {
+          depth -= 1;
+          if (depth === 0) return {start: i, openEnd: i + matchLen, close: j};
+        }
+        j += 1;
+      }
+    }
+    return null;
+  };
+
+  const expandIsWhere = (sel: string, budget = 64): string[] => {
+    const found = findIsWhere(sel);
+    if (!found) return [sel];
+    const prefix = sel.slice(0, found.start);
+    const inner = sel.slice(found.openEnd, found.close);
+    const suffix = sel.slice(found.close + 1);
+    const branches = splitTopLevel(inner, 'comma');
+    if (branches.length === 0) return [sel];
+    const out: string[] = [];
+    for (const branch of branches) {
+      const candidate =
+        prefix.endsWith(' ') && branch.startsWith('.dark ') && !prefix.trimStart().startsWith('.dark')
+          ? `.dark ${prefix}${branch.slice(6)}${suffix}`
+          : `${prefix}${branch}${suffix}`;
+      const expanded = expandIsWhere(candidate, Math.max(1, budget - out.length));
+      for (const item of expanded) {
+        if (!out.includes(item)) out.push(item);
+        if (out.length >= budget) return out;
+      }
+    }
+    return out;
+  };
+
   const unwrapLayersAndDvhFallback = postcss([
     {
       postcssPlugin: 'camtube-unwrap-layers-and-dvh-fallback',
@@ -23,6 +147,20 @@ function androidLegacyCssCompat(): Plugin {
             rule.replaceWith(rule.nodes);
           } else {
             rule.remove();
+          }
+        });
+        root.walkRules((rule) => {
+          if (!rule.selector.includes(':where(') && !rule.selector.includes(':is(')) return;
+          // Leave :-moz-focusring rules isolated so unsupported pseudo-classes don't poison valid selectors.
+          if (rule.selector.includes(':-moz-focusring')) return;
+          const expanded: string[] = [];
+          for (const sel of rule.selectors) {
+            for (const item of expandIsWhere(sel)) {
+              if (!expanded.includes(item)) expanded.push(item);
+            }
+          }
+          if (expanded.length > 0) {
+            rule.selectors = expanded;
           }
         });
         const logicalShims: Record<string, [string, string]> = {
@@ -36,35 +174,21 @@ function androidLegacyCssCompat(): Plugin {
         const logicalSingle: Record<string, string> = {
           'padding-inline-start': 'padding-left',
           'padding-inline-end': 'padding-right',
+          'padding-block-start': 'padding-top',
+          'padding-block-end': 'padding-bottom',
           'margin-inline-start': 'margin-left',
           'margin-inline-end': 'margin-right',
+          'margin-block-start': 'margin-top',
+          'margin-block-end': 'margin-bottom',
           'inset-inline-start': 'left',
           'inset-inline-end': 'right',
-        };
-        const splitTopLevelSpaces = (val: string): string[] => {
-          const parts: string[] = [];
-          let cur = '';
-          let depth = 0;
-          for (let i = 0; i < val.length; i += 1) {
-            const ch = val[i];
-            if (ch === '(') depth += 1;
-            else if (ch === ')' && depth > 0) depth -= 1;
-            if (/\s/.test(ch) && depth === 0) {
-              if (cur) {
-                parts.push(cur);
-                cur = '';
-              }
-            } else {
-              cur += ch;
-            }
-          }
-          if (cur) parts.push(cur);
-          return parts;
+          'inset-block-start': 'top',
+          'inset-block-end': 'bottom',
         };
         root.walkDecls((decl) => {
           const pair = logicalShims[decl.prop];
           if (pair) {
-            const parts = splitTopLevelSpaces(decl.value.trim());
+            const parts = splitTopLevel(decl.value.trim(), 'space');
             const first = parts[0];
             const second = parts[1] ?? first;
             decl.cloneBefore({prop: pair[0], value: first});
@@ -117,9 +241,9 @@ function androidLegacyCssCompat(): Plugin {
 }
 
 export default defineConfig(() => {
-  let appVersion = '1.0.1';
+  let appVersion = '1.0.0';
   try {
-    const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
+    const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as {version?: unknown};
     if (typeof pkg.version === 'string' && pkg.version.trim()) {
       const cleaned = pkg.version.trim().replace(/^v+/i, '');
@@ -276,8 +400,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -288,7 +412,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     build: {
