@@ -1,9 +1,74 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import {transform as lightningTransform} from 'lightningcss';
 import path from 'path';
-import {defineConfig} from 'vite';
+import postcss from 'postcss';
+import {defineConfig, type Plugin} from 'vite';
 import {VitePWA, type ManifestOptions} from 'vite-plugin-pwa';
+
+/**
+ * Ensures compiled Tailwind v4 CSS works on Android 8–10 System WebViews (Chrome 70+):
+ * 1. Unwraps `@layer` blocks in cascade order (Chrome < 99 ignores `@layer`).
+ * 2. Adds `vh` fallbacks immediately before `dvh` declarations (Chrome < 108 ignores `dvh`).
+ * 3. Runs LightningCSS targeting Chrome 70 / Safari 13 to downgrade `oklch()` colors to RGB/hex.
+ */
+function androidLegacyCssCompat(): Plugin {
+  const unwrapLayersAndDvhFallback = postcss([
+    {
+      postcssPlugin: 'camtube-unwrap-layers-and-dvh-fallback',
+      Once(root) {
+        root.walkAtRules('layer', (rule) => {
+          if (rule.nodes && rule.nodes.length > 0) {
+            rule.replaceWith(rule.nodes);
+          } else {
+            rule.remove();
+          }
+        });
+        root.walkDecls((decl) => {
+          if (/(\d*\.?\d+)dvh\b/.test(decl.value)) {
+            const fallbackVal = decl.value.replace(/(\d*\.?\d+)dvh\b/g, '$1vh');
+            if (fallbackVal !== decl.value) {
+              const prev = decl.prev();
+              if (!prev || prev.type !== 'decl' || prev.prop !== decl.prop || prev.value !== fallbackVal) {
+                decl.cloneBefore({value: fallbackVal});
+              }
+            }
+          }
+        });
+      },
+    },
+  ]);
+
+  return {
+    name: 'camtube-android-legacy-css-compat',
+    apply: 'build',
+    enforce: 'post',
+    async generateBundle(_options, bundle) {
+      for (const [fileName, asset] of Object.entries(bundle)) {
+        if (asset.type !== 'asset' || !fileName.endsWith('.css')) continue;
+        const source =
+          typeof asset.source === 'string'
+            ? asset.source
+            : Buffer.from(asset.source).toString('utf8');
+        const downgraded = lightningTransform({
+          filename: fileName,
+          code: Buffer.from(source, 'utf8'),
+          targets: {
+            chrome: 70 << 16,
+            safari: 14 << 16,
+          },
+          minify: true,
+        });
+        const unwrapped = await unwrapLayersAndDvhFallback.process(
+          Buffer.from(downgraded.code).toString('utf8'),
+          {from: fileName}
+        );
+        asset.source = unwrapped.css;
+      }
+    },
+  };
+}
 
 export default defineConfig(() => {
   let appVersion = '1.0.1';
@@ -173,6 +238,7 @@ export default defineConfig(() => {
           }
         },
       },
+      androidLegacyCssCompat(),
     ],
     resolve: {
       alias: {
@@ -181,6 +247,8 @@ export default defineConfig(() => {
     },
     build: {
       emptyOutDir: true,
+      target: ['chrome70', 'safari14'],
+      cssTarget: 'chrome70',
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

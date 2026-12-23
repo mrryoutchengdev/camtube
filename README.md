@@ -9,7 +9,7 @@
 ## ✨ មុខងារពិសេសៗ (Features)
 * 🚫 **គ្មានពាណិជ្ជកម្មរំខាន (Ad-Free):** ទស្សនាវីដេអូ និងស្តាប់ចម្រៀងដោយរលូន គ្មានការកាត់ផ្តាច់។
 * 🎧 **ស្តាប់បិទអេក្រង់ (Background Play):** អាចចាក់ចម្រៀង ឬវីដេអូស្តាប់ពេលបិទអេក្រង់ទូរសព្ទ ឬពេលបើកកម្មវិធីផ្សេង។
-* 📱💻 **ប្រើប្រាស់បានគ្រប់ឧបករណ៍៖** គាំទ្រទាំង **PWA (Web)**, **Android (APK)**, **Windows (.exe)** និង **Mac (.dmg)**។
+* 📱💻 **ប្រើប្រាស់បានគ្រប់ឧបករណ៍៖** គាំទ្រទាំង **PWA (Web)**, **Android (.apk / .aab)** និង **Windows (.exe)**។
 * 🇰🇭 **គាំទ្រភាសាខ្មែរ និងអង់គ្លេស៖** ផ្ទាំងប្រើប្រាស់ងាយស្រួលយល់ និងរហ័សទាន់ចិត្ត។
 
 ---
@@ -17,9 +17,8 @@
 ## 📥 ទាញយកកម្មវិធី (Download)
 អ្នកអាចដំឡើងកម្មវិធី **CamTubeApp** តាមរយៈគេហទំព័រផ្ទាល់ ឬទាញយកឯកសារដំឡើងសម្រាប់ឧបករណ៍របស់អ្នកនៅក្នុងផ្នែក **[Releases](https://github.com/mrryoutchengdev/camtube/releases)**៖
 * **Web / PWA:** បើក [camtube.vercel.app](https://camtube.vercel.app) រួចចុច *Add to Home Screen* ឬ *Install*។
-* **Android:** ទាញយកឯកសារ `.apk` ពីផ្ទាំង Releases។
+* **Android:** ទាញយកឯកសារ `.apk` (ឬ `.aab` សម្រាប់ Google Play) ពីផ្ទាំង Releases។
 * **Windows:** ទាញយកឯកសារ `CamTubeApp-Setup.exe` ពីផ្ទាំង Releases។
-* **Mac:** ទាញយកឯកសារ `CamTube.dmg` ពីផ្ទាំង Releases។
 
 ---
 
