@@ -127,7 +127,29 @@ jobs:
       - name: Verify Android SDK and accept licenses
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+
+          if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
+            echo "Android 17 (API 37) platform not found; resolving via sdkmanager..."
+            PKG_37="$("$SDKMANAGER" --list 2>/dev/null | awk '{print $1}' | grep -E '^platforms;android-37(\.[0-9]+)?$' | sort -u | head -n 1 || true)"
+            if [ -z "$PKG_37" ]; then
+              PKG_37="platforms;android-37"
+            fi
+            echo "Installing SDK package: $PKG_37"
+            bash scripts/retry.sh 3 10 -- "$SDKMANAGER" "$PKG_37"
+          fi
+
+          if [ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]; then
+            PLATFORM_37_DIR="$(find "$ANDROID_HOME/platforms" -maxdepth 1 -type d -name 'android-37.*' | sort -V | head -n 1 || true)"
+            if [ -n "$PLATFORM_37_DIR" ] && [ -f "$PLATFORM_37_DIR/android.jar" ]; then
+              echo "Linking $PLATFORM_37_DIR -> $ANDROID_HOME/platforms/android-37 for AGP 8.13 compatibility"
+              ln -sfn "$PLATFORM_37_DIR" "$ANDROID_HOME/platforms/android-37"
+            fi
+          fi
+
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar" || (echo "Error: Android 17 (API 37) platform jar missing." && ls -la "$ANDROID_HOME/platforms" && exit 1)
+          ls -la "$ANDROID_HOME/platforms" | grep -E 'android-3[67]' || true
 
       - name: Restore consistent fallback Android signing keystore (when no secret is set)
         uses: actions/cache@v5
