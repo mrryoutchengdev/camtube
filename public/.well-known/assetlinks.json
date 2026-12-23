@@ -7,7 +7,7 @@
       "namespace": "android_app",
       "package_name": "com.camtube.webapp",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_ANDROID_SIGNING_KEYSTORE_SHA256_FINGERPRINT"
+        "6E:1A:1F:01:47:F7:5B:FF:0F:D9:7E:09:9B:8E:8D:33:81:6F:62:61:7F:B9:A1:31:60:D4:D1:0E:1D:6C:15:E8"
       ]
     }
   }
