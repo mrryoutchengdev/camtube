@@ -355,11 +355,11 @@ export const HomePlaybackWidget: React.FC<HomePlaybackWidgetProps> = ({
     );
   }
 
-  // Edge-to-Edge Full-Width Collapsible Mini-Player Bar (Flush with Screen Edges, Zero Outer Rounding)
+  // Edge-to-Edge Full-Width Collapsible Mini-Player Bar (Flush in flex column directly above bottom nav)
   return (
     <section
       aria-label={copy.homeWidgetTitle}
-      className="fixed left-0 right-0 w-full bottom-nav-flush lg:bottom-0 z-40 rounded-none border-t border-b border-x-0 border-[#E5E5E5] dark:border-[#2A2A2A] bg-white/98 dark:bg-[#141414]/98 backdrop-blur-md shadow-[0_-2px_16px_rgba(0,0,0,0.08)]"
+      className="relative shrink-0 w-full z-30 rounded-none border-t border-b border-x-0 border-[#E5E5E5] dark:border-[#2A2A2A] bg-white/98 dark:bg-[#141414]/98 backdrop-blur-md shadow-[0_-2px_16px_rgba(0,0,0,0.08)]"
     >
       {/* Live Top Progress Hairline */}
       <div className="h-[2.5px] w-full bg-[#EAEAEA] dark:bg-[#262626] overflow-hidden">

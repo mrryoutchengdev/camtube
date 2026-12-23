@@ -249,6 +249,15 @@ export default function App() {
   const desktopSearchRef = useRef<HTMLDivElement | null>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  const scrollMainToTop = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTo({ top: 0, behavior });
+    } else {
+      window.scrollTo({ top: 0, behavior });
+    }
+  }, []);
 
   // Zero-Config Local Persistence (SQLite + IndexedDB Offline Queue + LocalStorage APK fallback)
   const [playlists, setPlaylists] = useState<PlaylistRecord[]>([]);
@@ -842,18 +851,33 @@ export default function App() {
     if (!isShowingHome || !hasMoreVideos || loadingVideos || loadingMoreVideos) return;
     const node = loadMoreSentinelRef.current;
 
+    const scrollRoot = mainScrollRef.current;
+
     const triggerIfNearBottom = () => {
+      const viewportBottom = scrollRoot
+        ? scrollRoot.getBoundingClientRect().bottom
+        : window.innerHeight;
       if (node) {
         const rect = node.getBoundingClientRect();
-        if (rect.top <= window.innerHeight + 800) {
+        if (rect.top <= viewportBottom + 800) {
           void handleLoadMoreVideos();
           return true;
         }
       }
-      const docHeight = document.documentElement.scrollHeight;
-      if (docHeight > 0 && window.innerHeight + window.scrollY >= docHeight - 900) {
-        void handleLoadMoreVideos();
-        return true;
+      if (scrollRoot) {
+        if (
+          scrollRoot.scrollHeight > 0 &&
+          scrollRoot.clientHeight + scrollRoot.scrollTop >= scrollRoot.scrollHeight - 900
+        ) {
+          void handleLoadMoreVideos();
+          return true;
+        }
+      } else {
+        const docHeight = document.documentElement.scrollHeight;
+        if (docHeight > 0 && window.innerHeight + window.scrollY >= docHeight - 900) {
+          void handleLoadMoreVideos();
+          return true;
+        }
       }
       return false;
     };
@@ -870,7 +894,7 @@ export default function App() {
             void handleLoadMoreVideos();
           }
         },
-        { rootMargin: '800px 0px' }
+        { root: scrollRoot ?? null, rootMargin: '800px 0px' }
       );
       observer.observe(node);
     }
@@ -878,11 +902,12 @@ export default function App() {
     const onScroll = () => {
       triggerIfNearBottom();
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const scrollTarget: EventTarget = scrollRoot ?? window;
+    scrollTarget.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener('scroll', onScroll);
+      scrollTarget.removeEventListener('scroll', onScroll);
     };
   }, [
     activeTab,
@@ -984,7 +1009,8 @@ export default function App() {
   // Touch gesture handlers for Pull-to-Refresh on Home Feed, Search Results & Channel Feed
   const PULL_THRESHOLD = 64;
   const handleHomeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (refreshingFeed || window.scrollY > 2) {
+    const currentScrollTop = mainScrollRef.current?.scrollTop ?? window.scrollY;
+    if (refreshingFeed || currentScrollTop > 2) {
       pullStartYRef.current = null;
       return;
     }
@@ -993,7 +1019,8 @@ export default function App() {
 
   const handleHomeTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     if (pullStartYRef.current === null || refreshingFeed) return;
-    if (window.scrollY > 2) {
+    const currentScrollTop = mainScrollRef.current?.scrollTop ?? window.scrollY;
+    if (currentScrollTop > 2) {
       pullStartYRef.current = null;
       setPullDistance(0);
       return;
@@ -1056,7 +1083,7 @@ export default function App() {
       setPlayerMinimized(false);
       setPlayerBubbleMode(false);
       setActiveTab('home');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollMainToTop();
       void recordWatchHistory(clientUserKey, video)
         .then((updated) => setWatchHistory(updated))
         .catch((err) => console.error('Watch history save error:', err));
@@ -1082,7 +1109,7 @@ export default function App() {
         if (activeVideo && !playerMinimized) {
           setPlayerMinimized(true);
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollMainToTop();
         return;
       }
 
@@ -1100,7 +1127,7 @@ export default function App() {
       setChannelRefreshTick(0);
       lastConsumedChannelRefreshTickRef.current = 0;
       setActiveChannelFilter(channel);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollMainToTop();
     },
     [activeChannelFilter, activeTab, activeVideo, playerMinimized]
   );
@@ -1123,20 +1150,20 @@ export default function App() {
     const prev = channelReturnStackRef.current.pop();
     if (prev?.previousChannel) {
       setActiveChannelFilter(prev.previousChannel);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollMainToTop();
       return;
     }
 
     setActiveChannelFilter(null);
     if (prev?.wasFullWatchOpen && activeVideo) {
       setPlayerMinimized(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollMainToTop();
       return;
     }
     if (prev?.activeTab) {
       setActiveTab(prev.activeTab);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollMainToTop();
   }, [activeVideo]);
 
   const handleOpenShort = useCallback((shortId: string, shortObj?: YouTubeVideo) => {
@@ -1276,7 +1303,7 @@ export default function App() {
     setPlayerMinimized(true);
     setActiveTab('home');
     setActiveChannelFilter(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollMainToTop();
   }, []);
 
   const filteredRecentSearches = searchHistory
@@ -1471,7 +1498,7 @@ export default function App() {
           ]);
           setInitialShortId(resolved.id);
           setActiveTab('shorts');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollMainToTop();
         } else {
           setActiveChannelFilter(null);
           handleWatchVideoRef.current(resolved);
@@ -1568,7 +1595,7 @@ export default function App() {
           ]);
           setInitialShortId(resolved.id);
           setActiveTab('shorts');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollMainToTop();
         } else {
           setActiveChannelFilter(null);
           handleWatchVideoRef.current(resolved);
@@ -1614,7 +1641,7 @@ export default function App() {
           setPlaylistsSectionTick((n) => n + 1);
         }
         setActiveTab(parsed.tab);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollMainToTop();
       }
     },
     [handleIncomingSharePayload]
@@ -1861,7 +1888,7 @@ export default function App() {
     if (tab !== 'shorts') {
       setInitialShortId(null);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollMainToTop();
   };
 
   const handleOpenOfflineDownloads = useCallback(() => {
@@ -1877,7 +1904,7 @@ export default function App() {
       setPlayerMinimized(true);
     }
     setInitialShortId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollMainToTop();
   }, []);
 
   // Unified Search Results (no 3-tab filter bar — shows mixed Shorts shelf + videos directly)
@@ -1931,10 +1958,10 @@ export default function App() {
     : false;
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-white dark:bg-[#0F0F0F] text-[#0F0F0F] dark:text-[#F1F1F1] transition-colors">
-      {/* Sticky High-Contrast Opaque Top App Bar (Hidden when Watch Player is open so video pins firmly to top with zero white gap) */}
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-white dark:bg-[#0F0F0F] text-[#0F0F0F] dark:text-[#F1F1F1] transition-colors">
+      {/* Opaque Top App Bar (flex-shrink-0, Hidden when Watch Player is open) */}
       {!isFullWatchOpen && (
-      <header className="sticky top-0 z-30 pt-safe bg-white dark:bg-[#0F0F0F] text-[#0F0F0F] dark:text-white border-b border-[#E5E5E5] dark:border-[#272727] shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none">
+      <header className="shrink-0 z-30 m-0 pt-safe bg-white dark:bg-[#0F0F0F] text-[#0F0F0F] dark:text-white border-b border-[#E5E5E5] dark:border-[#272727] shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none">
         <div className="h-14 px-3 sm:px-4 flex items-center justify-between gap-3">
           {/* Left: Desktop Sidebar Hamburger + CamTube Red Play Logo */}
           <div className="flex items-center gap-2 shrink-0">
@@ -2605,12 +2632,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Body Layout: Collapsible Desktop Left Sidebar + Main Viewport */}
-      <div className={isFullWatchOpen ? 'flex min-h-screen' : 'flex min-h-screen-header'}>
+      {/* Body Layout: Collapsible Desktop Left Sidebar + Scrollable Main Viewport */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Collapsible Desktop Sidebar (Hidden on Mobile & Full Watch Page) */}
         {!isFullWatchOpen && (
           <aside
-            className={`hidden lg:flex lg:flex-col lg:fixed lg:top-header-safe lg:bottom-0 lg:left-0 z-20 bg-white dark:bg-[#0F0F0F] border-r border-[#E5E5E5] dark:border-[#272727] transition-all duration-200 ${
+            className={`hidden lg:flex lg:flex-col shrink-0 z-20 bg-white dark:bg-[#0F0F0F] border-r border-[#E5E5E5] dark:border-[#272727] overflow-y-auto no-scrollbar transition-all duration-200 ${
               sidebarExpanded ? 'w-56 px-3 py-3' : 'w-[72px] px-1.5 py-3'
             }`}
           >
@@ -2681,20 +2708,13 @@ export default function App() {
           </aside>
         )}
 
-        {/* Main Viewport */}
+        {/* Scrollable Main Viewport */}
         <main
-          className={`flex-1 min-w-0 transition-all duration-200 ${
+          ref={mainScrollRef}
+          className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-y-contain transition-all duration-200 ${
             !isFullWatchOpen && !activeChannelFilter && activeTab === 'shorts'
               ? 'pb-0'
-              : !isFullWatchOpen &&
-                  !playerBubbleMode &&
-                  (activeVideo || displayedHomeVideos.length > 0 || watchHistory.length > 0)
-                ? playerBarExpanded
-                  ? 'pb-52 lg:pb-40'
-                  : 'pb-32 lg:pb-20'
-                : 'pb-20 lg:pb-6'
-          } ${
-            isFullWatchOpen ? 'lg:pl-0' : sidebarExpanded ? 'lg:pl-56' : 'lg:pl-[72px]'
+              : 'pb-4 lg:pb-6'
           }`}
         >
           {/* Persistent Video Player (Never unmounts across tabs for uninterrupted 24/7 Miniplayer & Background Play) */}
@@ -2720,7 +2740,7 @@ export default function App() {
               onGoHome={handleGoHomeFromPlayer}
               onExpand={() => {
                 setPlayerMinimized(false);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                scrollMainToTop();
               }}
               onClose={() => {
                 setActiveVideo(null);
@@ -2783,7 +2803,7 @@ export default function App() {
                 onTouchEnd={handleHomeTouchEnd}
               >
                 {/* Sticky Horizontal Category Chips Bar */}
-                <div className="sticky top-header-safe z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
+                <div className="sticky top-0 z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 sm:px-6 py-2.5">
                     {HOME_CATEGORY_CHIPS.map((cat) => {
                       const selected = !activeChannelFilter && !committedQuery && category === cat;
@@ -2800,7 +2820,7 @@ export default function App() {
                             setSearchShorts([]);
                             setCategory(cat);
                             setCategoryClickTick((n) => n + 1);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            scrollMainToTop();
                           }}
                           className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             selected
@@ -3244,10 +3264,71 @@ export default function App() {
         </main>
       </div>
 
+      {/* Bottom Dock: Mini-Player Bar (in-flow shrink-0) + Mobile Bottom Navigation (shrink-0) */}
+      {!isFullWatchOpen &&
+        !(activeTab === 'shorts' && !activeChannelFilter) &&
+        (activeVideo || displayedHomeVideos.length > 0 || watchHistory.length > 0) && (
+          <HomePlaybackWidget
+            lang={lang}
+            fallbackVideo={
+              activeVideo ??
+              (watchHistory[0]
+                ? {
+                    id: watchHistory[0].videoId,
+                    title: watchHistory[0].title,
+                    titleKm: watchHistory[0].title,
+                    description: '',
+                    descriptionKm: '',
+                    channelId: watchHistory[0].channelId,
+                    channelTitle: watchHistory[0].channelTitle,
+                    channelAvatarUrl: '',
+                    uploadsPlaylistId: watchHistory[0].channelId.startsWith('UC')
+                      ? `UU${watchHistory[0].channelId.slice(2)}`
+                      : watchHistory[0].channelId,
+                    subscriberCount: '',
+                    thumbnailUrl: watchHistory[0].thumbnailUrl,
+                    publishedAt: watchHistory[0].watchedAt,
+                    duration: watchHistory[0].duration,
+                    viewCount: 0,
+                    likeCount: 0,
+                    category: 'trending',
+                    madeForKids: false,
+                    tags: [],
+                  }
+                : displayedHomeVideos[0] ?? null)
+            }
+            queueVideos={displayedHomeVideos}
+            collapsedToBubble={playerBubbleMode}
+            expandedControls={playerBarExpanded}
+            onExpandedControlsChange={setPlayerBarExpanded}
+            onStartVideo={(v) => {
+              handleWatchVideo(v);
+              setPlayerMinimized(true);
+            }}
+            onOpenFullScreen={(v) => {
+              if (activeVideo && activeVideo.id === v.id) {
+                setPlayerMinimized(false);
+                setPlayerBubbleMode(false);
+                scrollMainToTop();
+              } else {
+                handleWatchVideo(v);
+              }
+            }}
+            onCollapseToBubble={() => {
+              // Do NOT stop audio/video playback — keep playing continuously while collapsing to draggable floating head!
+              setPlayerBarExpanded(false);
+              setPlayerBubbleMode(true);
+            }}
+            onRestoreFromBubble={() => {
+              setPlayerBubbleMode(false);
+            }}
+          />
+        )}
+
       {/* Authentic 5-Tab Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Primary mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-md border-t border-[#E5E5E5] dark:border-[#272727] pb-safe"
+        className="lg:hidden shrink-0 m-0 z-30 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-md border-t border-[#E5E5E5] dark:border-[#272727] pb-safe"
       >
         <div className="grid grid-cols-5 h-14">
           {navItems.map((item) => {
@@ -3357,66 +3438,6 @@ export default function App() {
         }}
       />
 
-      {/* Edge-to-Edge Collapsible Mini-Player Bar / Draggable Floating Play Head (Never stops audio on minimize!) */}
-      {!isFullWatchOpen &&
-        !(activeTab === 'shorts' && !activeChannelFilter) &&
-        (activeVideo || displayedHomeVideos.length > 0 || watchHistory.length > 0) && (
-          <HomePlaybackWidget
-            lang={lang}
-            fallbackVideo={
-              activeVideo ??
-              (watchHistory[0]
-                ? {
-                    id: watchHistory[0].videoId,
-                    title: watchHistory[0].title,
-                    titleKm: watchHistory[0].title,
-                    description: '',
-                    descriptionKm: '',
-                    channelId: watchHistory[0].channelId,
-                    channelTitle: watchHistory[0].channelTitle,
-                    channelAvatarUrl: '',
-                    uploadsPlaylistId: watchHistory[0].channelId.startsWith('UC')
-                      ? `UU${watchHistory[0].channelId.slice(2)}`
-                      : watchHistory[0].channelId,
-                    subscriberCount: '',
-                    thumbnailUrl: watchHistory[0].thumbnailUrl,
-                    publishedAt: watchHistory[0].watchedAt,
-                    duration: watchHistory[0].duration,
-                    viewCount: 0,
-                    likeCount: 0,
-                    category: 'trending',
-                    madeForKids: false,
-                    tags: [],
-                  }
-                : displayedHomeVideos[0] ?? null)
-            }
-            queueVideos={displayedHomeVideos}
-            collapsedToBubble={playerBubbleMode}
-            expandedControls={playerBarExpanded}
-            onExpandedControlsChange={setPlayerBarExpanded}
-            onStartVideo={(v) => {
-              handleWatchVideo(v);
-              setPlayerMinimized(true);
-            }}
-            onOpenFullScreen={(v) => {
-              if (activeVideo && activeVideo.id === v.id) {
-                setPlayerMinimized(false);
-                setPlayerBubbleMode(false);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              } else {
-                handleWatchVideo(v);
-              }
-            }}
-            onCollapseToBubble={() => {
-              // Do NOT stop audio/video playback — keep playing continuously while collapsing to draggable floating head!
-              setPlayerBarExpanded(false);
-              setPlayerBubbleMode(true);
-            }}
-            onRestoreFromBubble={() => {
-              setPlayerBubbleMode(false);
-            }}
-          />
-        )}
       {/* Automatic In-App New Version Alert Dialog */}
       <AppUpdateDialog lang={lang} />
     </div>

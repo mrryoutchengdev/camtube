@@ -261,6 +261,8 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
       }
     };
 
+    const scrollRoot = node.closest('main');
+
     const observer =
       typeof IntersectionObserver !== 'undefined'
         ? new IntersectionObserver(
@@ -269,7 +271,7 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
                 triggerAdvance();
               }
             },
-            { rootMargin: '600px 0px' }
+            { root: scrollRoot ?? null, rootMargin: '600px 0px' }
           )
         : null;
     observer?.observe(node);
@@ -278,18 +280,22 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
       const el = sentinelRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      if (rect.top <= window.innerHeight + 600) {
+      const viewportBottom = scrollRoot
+        ? scrollRoot.getBoundingClientRect().bottom
+        : window.innerHeight;
+      if (rect.top <= viewportBottom + 600) {
         triggerAdvance();
       }
     };
 
-    window.addEventListener('scroll', checkScrollNearBottom, { passive: true });
+    const scrollTarget: EventTarget = scrollRoot ?? window;
+    scrollTarget.addEventListener('scroll', checkScrollNearBottom, { passive: true });
     window.addEventListener('resize', checkScrollNearBottom, { passive: true });
     const initialCheckTimer = window.setTimeout(checkScrollNearBottom, 180);
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener('scroll', checkScrollNearBottom);
+      scrollTarget.removeEventListener('scroll', checkScrollNearBottom);
       window.removeEventListener('resize', checkScrollNearBottom);
       window.clearTimeout(initialCheckTimer);
     };
@@ -371,7 +377,7 @@ export const ChannelPageView: React.FC<ChannelPageViewProps> = ({
   return (
     <div className="min-h-screen bg-white dark:bg-[#0F0F0F] text-[#0F0F0F] dark:text-[#F1F1F1]">
       {/* Contextual Top Return Bar (Back to exact previous view + Refresh) */}
-      <div className="sticky top-header-safe z-20 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
+      <div className="sticky top-0 z-20 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-3">
           <button
             type="button"

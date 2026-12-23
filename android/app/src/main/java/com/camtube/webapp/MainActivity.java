@@ -159,7 +159,6 @@ public class MainActivity extends BridgeActivity {
 
     private void setupUnifiedSystemBarInsets() {
         Window window = getWindow();
-        WindowCompat.setDecorFitsSystemWindows(window, false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams params = window.getAttributes();
@@ -173,49 +172,73 @@ public class MainActivity extends BridgeActivity {
             window.setNavigationBarContrastEnforced(false);
         }
 
-        applyLegacyTransparentSystemBars(window);
-
         boolean systemDark =
             (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES;
-        applySystemBarTheme(systemDark ? 0xFF0F0F0F : 0xFFFFFFFF, systemDark);
+        int initialBgColor = systemDark ? 0xFF0F0F0F : 0xFFFFFFFF;
 
         View contentView = findViewById(android.R.id.content);
-        if (contentView == null) return;
 
-        ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
-            Insets systemBars = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+        if (Build.VERSION.SDK_INT < 35) {
+            // Android 8–14: let the OS position the WebView cleanly between the status bar and navigation bar
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+            if (contentView != null) {
+                contentView.setPadding(0, 0, 0, 0);
+            }
+        } else {
+            // Android 15–17: edge-to-edge is enforced by the OS, so pad the content container exactly once
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+            if (contentView != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                    Insets systemBars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                    boolean keyboardVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime());
+                    int bottomPadding = keyboardVisible
+                        ? Math.max(systemBars.bottom, ime.bottom)
+                        : systemBars.bottom;
+
+                    v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomPadding);
+
+                    return new WindowInsetsCompat.Builder(windowInsets)
+                        .setInsets(
+                            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                            Insets.of(0, 0, 0, 0)
+                        )
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                        .setVisible(WindowInsetsCompat.Type.ime(), false)
+                        .build();
+                });
+                ViewCompat.requestApplyInsets(contentView);
+            }
+        }
+
+        WebView webView = getActiveWebView();
+        if (webView != null) {
+            // Ensure WebView never receives system bar/cutout insets (prevents double padding in OEM WebViews)
+            ViewCompat.setOnApplyWindowInsetsListener(webView, (v, windowInsets) ->
+                new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                        Insets.of(0, 0, 0, 0)
+                    )
+                    .build()
             );
-            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            boolean keyboardVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime());
-            int bottomPadding = keyboardVisible
-                ? Math.max(systemBars.bottom, ime.bottom)
-                : systemBars.bottom;
+            ViewCompat.requestApplyInsets(webView);
+        }
 
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomPadding);
-
-            // Zero out system bar, cutout, and IME insets so WebView never applies double padding
-            return new WindowInsetsCompat.Builder(windowInsets)
-                .setInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
-                    Insets.of(0, 0, 0, 0)
-                )
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                .setVisible(WindowInsetsCompat.Type.ime(), false)
-                .build();
-        });
-        ViewCompat.requestApplyInsets(contentView);
+        applySystemBarTheme(initialBgColor, systemDark);
     }
 
     @SuppressWarnings("deprecation")
-    private void applyLegacyTransparentSystemBars(Window window) {
+    private void applyLegacySystemBarColors(Window window, int bgColor) {
         if (Build.VERSION.SDK_INT < 35) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
+            window.setStatusBarColor(bgColor);
+            window.setNavigationBarColor(bgColor);
         }
     }
 
@@ -227,6 +250,7 @@ public class MainActivity extends BridgeActivity {
         if (contentView != null) {
             contentView.setBackgroundColor(bgColor);
         }
+        applyLegacySystemBarColors(window, bgColor);
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(window, decorView);
         controller.setAppearanceLightStatusBars(!isDarkSurface);
