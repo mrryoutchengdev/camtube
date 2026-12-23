@@ -134,7 +134,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
   return (
     <div className="w-full max-w-[1440px] mx-auto pb-8">
       {/* Horizontal Row of Subscribed Channel Avatars (Authentic YouTube Subscriptions Bar) */}
-      <div className="sticky top-header-safe z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
+      <div className="sticky top-0 z-10 bg-white/95 dark:bg-[#0F0F0F]/95 backdrop-blur-sm border-b border-[#E5E5E5] dark:border-[#272727]">
         <div className="flex items-center gap-4 overflow-x-auto no-scrollbar px-4 sm:px-6 py-3">
           {/* "All" Avatar Button */}
           <button

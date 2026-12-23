@@ -25,9 +25,11 @@
   }
 
   body {
-    overflow-x: hidden;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
     max-width: 100%;
-    min-height: 100dvh;
+    height: 100dvh;
     padding-left: var(--safe-area-left);
     padding-right: var(--safe-area-right);
     line-height: 1.55;
@@ -35,9 +37,11 @@
   }
 
   #root {
-    overflow-x: hidden;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
     max-width: 100%;
-    min-height: 100dvh;
+    height: 100dvh;
   }
 
   /* Prevent Khmer subscripts (ជើង) & upper vowels (ស្រៈ) from clipping in headings */
@@ -88,13 +92,8 @@
 }
 
 .h-shorts-safe {
-  height: calc(100dvh - 3.5rem - var(--header-total-height) - var(--safe-area-bottom));
-}
-
-@media (min-width: 1024px) {
-  .h-shorts-safe {
-    height: calc(100dvh - var(--header-total-height));
-  }
+  height: 100%;
+  min-height: 0;
 }
 
 .pb-safe {
@@ -113,17 +112,32 @@
   bottom: calc(3.5rem + max(0.5rem, var(--safe-area-bottom)) + 0.75rem);
 }
 
-/* Native Android handles system bar, cutout, and IME insets once in MainActivity.java.
-   Force CSS safe-area vars and bottom-nav extra gap to 0 so OEM/WebView variants never double-pad. */
+/* Native Android already positions the WebView cleanly between the status bar and navigation bar.
+   Strictly enforce 0px CSS safe-area padding/margins so no header or bottom nav gap can ever appear. */
 html.capacitor-android {
   --safe-area-top: 0px;
   --safe-area-bottom: 0px;
   --safe-area-left: 0px;
   --safe-area-right: 0px;
+  --header-total-height: 3.5rem;
 }
 
-html.capacitor-android .pb-safe {
-  padding-bottom: 0;
+html.capacitor-android body,
+html.capacitor-android #root {
+  margin: 0;
+  padding: 0;
+}
+
+html.capacitor-android .pt-safe,
+html.capacitor-android header {
+  margin-top: 0px !important;
+  padding-top: 0px !important;
+}
+
+html.capacitor-android .pb-safe,
+html.capacitor-android nav[aria-label='Primary mobile navigation'] {
+  margin-bottom: 0px !important;
+  padding-bottom: 0px !important;
 }
 
 html.capacitor-android .bottom-nav-flush {
