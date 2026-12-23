@@ -25,7 +25,53 @@ function androidLegacyCssCompat(): Plugin {
             rule.remove();
           }
         });
+        const logicalShims: Record<string, [string, string]> = {
+          'padding-inline': ['padding-left', 'padding-right'],
+          'padding-block': ['padding-top', 'padding-bottom'],
+          'margin-inline': ['margin-left', 'margin-right'],
+          'margin-block': ['margin-top', 'margin-bottom'],
+          'inset-inline': ['left', 'right'],
+          'inset-block': ['top', 'bottom'],
+        };
+        const logicalSingle: Record<string, string> = {
+          'padding-inline-start': 'padding-left',
+          'padding-inline-end': 'padding-right',
+          'margin-inline-start': 'margin-left',
+          'margin-inline-end': 'margin-right',
+          'inset-inline-start': 'left',
+          'inset-inline-end': 'right',
+        };
+        const splitTopLevelSpaces = (val: string): string[] => {
+          const parts: string[] = [];
+          let cur = '';
+          let depth = 0;
+          for (let i = 0; i < val.length; i += 1) {
+            const ch = val[i];
+            if (ch === '(') depth += 1;
+            else if (ch === ')' && depth > 0) depth -= 1;
+            if (/\s/.test(ch) && depth === 0) {
+              if (cur) {
+                parts.push(cur);
+                cur = '';
+              }
+            } else {
+              cur += ch;
+            }
+          }
+          if (cur) parts.push(cur);
+          return parts;
+        };
         root.walkDecls((decl) => {
+          const pair = logicalShims[decl.prop];
+          if (pair) {
+            const parts = splitTopLevelSpaces(decl.value.trim());
+            const first = parts[0];
+            const second = parts[1] ?? first;
+            decl.cloneBefore({prop: pair[0], value: first});
+            decl.cloneBefore({prop: pair[1], value: second});
+          } else if (logicalSingle[decl.prop]) {
+            decl.cloneBefore({prop: logicalSingle[decl.prop], value: decl.value});
+          }
           if (/(\d*\.?\d+)dvh\b/.test(decl.value)) {
             const fallbackVal = decl.value.replace(/(\d*\.?\d+)dvh\b/g, '$1vh');
             if (fallbackVal !== decl.value) {
