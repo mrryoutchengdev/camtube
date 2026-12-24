@@ -1,15 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="camtubeBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1A1A1A" />
-      <stop offset="100%" stop-color="#0B0B0B" />
+    <clipPath id="badgeClip">
+      <rect x="8" y="8" width="496" height="496" rx="108" ry="108"/>
+    </clipPath>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2E74FF"/>
+      <stop offset="50%" stop-color="#0E44CC"/>
+      <stop offset="100%" stop-color="#062BA8"/>
     </linearGradient>
-    <linearGradient id="camtubeRed" x1="68" y1="126" x2="444" y2="386" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF1E1E" />
-      <stop offset="100%" stop-color="#CC0000" />
+    <linearGradient id="redGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF3131"/>
+      <stop offset="50%" stop-color="#F51A22"/>
+      <stop offset="100%" stop-color="#D90A14"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C89322"/>
+      <stop offset="50%" stop-color="#FFE17A"/>
+      <stop offset="100%" stop-color="#C89322"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#camtubeBg)" />
-  <rect x="68" y="126" width="376" height="260" rx="68" fill="url(#camtubeRed)" />
-  <path d="M214 190L338 256L214 322V190Z" fill="#FFFFFF" />
+  <g clip-path="url(#badgeClip)">
+    <rect x="8" y="8" width="496" height="496" fill="url(#blueGrad)"/>
+    <path d="M0,136 Q256,102 512,136 L512,376 Q256,410 0,376 Z" fill="url(#redGrad)"/>
+    <path d="M0,132 Q256,98 512,132 L512,141 Q256,107 0,141 Z" fill="url(#goldGrad)"/>
+    <path d="M0,371 Q256,405 512,371 L512,380 Q256,414 0,380 Z" fill="url(#goldGrad)"/>
+    <path d="M14,18 Q256,12 498,18 L498,162 Q220,122 14,258 Z" fill="url(#gloss)"/>
+    <path d="M192,168 C181,162 172,167 172,180 L172,332 C172,345 181,350 192,344 L346,268 C358,262 358,250 346,244 Z"
+          fill="#FFFFFF" stroke="url(#goldGrad)" stroke-width="7" stroke-linejoin="round"/>
+  </g>
 </svg>
