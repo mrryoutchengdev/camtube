@@ -73,9 +73,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <img
               src={ABOUT_CONFIG.logoPath}
               alt={ABOUT_CONFIG.appName}
-              width={60}
-              height={42}
-              className="w-14 h-auto object-contain shrink-0"
+              width={56}
+              height={56}
+              className="w-14 h-14 object-contain shrink-0"
             />
             <div className="min-w-0 flex-1">
               <p className="text-base sm:text-lg font-extrabold tracking-tight text-[#0F0F0F] dark:text-[#F1F1F1] truncate">

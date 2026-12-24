@@ -1,14 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 356" width="512" height="356">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <clipPath id="badgeClip">
-      <rect x="0" y="0" width="512" height="356" rx="92" ry="92"/>
+      <rect x="12" y="12" width="488" height="488" rx="112" ry="112"/>
     </clipPath>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E4AC2"/>
+      <stop offset="100%" stop-color="#05217B"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EA223D"/>
+      <stop offset="50%" stop-color="#D90829"/>
+      <stop offset="100%" stop-color="#BA0624"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#B98E3F"/>
+      <stop offset="50%" stop-color="#F1D58A"/>
+      <stop offset="100%" stop-color="#B98E3F"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
   </defs>
   <g clip-path="url(#badgeClip)">
-    <rect x="0" y="0" width="512" height="84" fill="#0007E3"/>
-    <rect x="0" y="84" width="512" height="188" fill="#FA0202"/>
-    <rect x="0" y="272" width="512" height="84" fill="#0007E3"/>
-    <path d="M214,114 C207,110 202,113 202,121 L202,235 C202,243 207,246 214,242 L328,185 C335,181 335,175 328,171 Z" fill="#FFFFFF"/>
+    <rect x="12" y="12" width="488" height="488" fill="url(#blueGrad)"/>
+    <path d="M0,136 Q256,104 512,136 L512,376 Q256,408 0,376 Z" fill="url(#redGrad)"/>
+    <path d="M0,133 Q256,101 512,133 L512,140 Q256,108 0,140 Z" fill="url(#goldGrad)"/>
+    <path d="M0,372 Q256,404 512,372 L512,379 Q256,411 0,379 Z" fill="url(#goldGrad)"/>
+    <path d="M18,22 Q256,16 494,22 L494,160 Q220,120 18,255 Z" fill="url(#gloss)"/>
+    <path d="M192,168 C181,162 172,167 172,180 L172,332 C172,345 181,350 192,344 L346,268 C358,262 358,250 346,244 Z"
+          fill="#FFFFFF" stroke="url(#goldGrad)" stroke-width="6" stroke-linejoin="round"/>
   </g>
 </svg>

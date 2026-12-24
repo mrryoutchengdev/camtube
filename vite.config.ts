@@ -241,7 +241,7 @@ function androidLegacyCssCompat(): Plugin {
 }
 
 export default defineConfig(() => {
-  let appVersion = '1.0.0';
+  let appVersion = '1.0.1';
   try {
     const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as {version?: unknown};

@@ -32,8 +32,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
                 src="/logo.png"
                 alt="CamTube"
                 width={44}
-                height={30}
-                className="w-11 h-auto object-contain shrink-0"
+                height={44}
+                className="w-11 h-11 object-contain shrink-0"
               />
               <span className="text-base font-bold text-slate-900 dark:text-slate-100">
                 CamTubeApp

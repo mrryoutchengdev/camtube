@@ -1990,9 +1990,9 @@ export default function App() {
               <img
                 src="/logo.png"
                 alt="CamTube"
-                width={38}
-                height={26}
-                className="h-[26px] w-auto object-contain shrink-0 select-none"
+                width={28}
+                height={28}
+                className="h-7 w-7 object-contain shrink-0 select-none"
               />
               <span className="text-lg font-extrabold tracking-tight text-[#0F0F0F] dark:text-white whitespace-nowrap">
                 {copy.brand}
