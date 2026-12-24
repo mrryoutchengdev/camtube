@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shorts"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shorts"
+        android:shortcutShortLabel="@string/shortcut_shorts_short"
+        android:shortcutLongLabel="@string/shortcut_shorts_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.camtube.webapp:///shorts"
+            android:targetPackage="com.camtube.webapp"
+            android:targetClass="com.camtube.webapp.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.camtube.webapp:///search"
+            android:targetPackage="com.camtube.webapp"
+            android:targetClass="com.camtube.webapp.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="subscriptions"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_subscriptions"
+        android:shortcutShortLabel="@string/shortcut_subscriptions_short"
+        android:shortcutLongLabel="@string/shortcut_subscriptions_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.camtube.webapp:///subscriptions"
+            android:targetPackage="com.camtube.webapp"
+            android:targetClass="com.camtube.webapp.MainActivity" />
+    </shortcut>
+</shortcuts>

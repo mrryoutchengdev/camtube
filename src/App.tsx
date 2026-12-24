@@ -1627,7 +1627,24 @@ export default function App() {
       }
 
       if (parsed.kind === 'search') {
-        executeSearchRef.current(parsed.query);
+        if (parsed.query) {
+          executeSearchRef.current(parsed.query);
+        } else {
+          setActiveChannelFilter(null);
+          if (activeVideoRef.current) {
+            setPlayerMinimized(true);
+          }
+          setActiveTab('home');
+          scrollMainToTop();
+          if (typeof window !== 'undefined' && window.innerWidth < 768) {
+            setMobileSearchOpen(true);
+          } else {
+            setSearchDropdownOpen(true);
+            window.setTimeout(() => {
+              desktopSearchRef.current?.querySelector('input')?.focus();
+            }, 40);
+          }
+        }
         return;
       }
 

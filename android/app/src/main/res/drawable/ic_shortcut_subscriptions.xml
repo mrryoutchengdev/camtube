@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <!-- Top stacked line -->
+    <path
+        android:fillColor="#F51A22"
+        android:pathData="M18,13 L30,13 A1.2,1.2 0 0,1 30,15.4 L18,15.4 A1.2,1.2 0 0,1 18,13 Z" />
+    <!-- Middle stacked line -->
+    <path
+        android:fillColor="#F51A22"
+        android:pathData="M15.5,17 L32.5,17 A1.2,1.2 0 0,1 32.5,19.4 L15.5,19.4 A1.2,1.2 0 0,1 15.5,17 Z" />
+    <!-- Main rounded card -->
+    <path
+        android:fillColor="#F51A22"
+        android:pathData="M14.5,21 L33.5,21 A2.5,2.5 0 0,1 36,23.5 L36,32.5 A2.5,2.5 0 0,1 33.5,35 L14.5,35 A2.5,2.5 0 0,1 12,32.5 L12,23.5 A2.5,2.5 0 0,1 14.5,21 Z" />
+    <!-- White play triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M21.8,24.8 L27.8,28.0 L21.8,31.2 Z" />
+</vector>

@@ -9,4 +9,10 @@
     <string name="widget_action_prev">Previous</string>
     <string name="widget_action_play_pause">Play or Pause</string>
     <string name="widget_action_next">Next</string>
+    <string name="shortcut_shorts_short">Shorts</string>
+    <string name="shortcut_shorts_long">Watch Shorts</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search videos</string>
+    <string name="shortcut_subscriptions_short">Subscriptions</string>
+    <string name="shortcut_subscriptions_long">Open subscriptions</string>
 </resources>

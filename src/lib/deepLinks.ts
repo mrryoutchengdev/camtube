@@ -148,6 +148,13 @@ export function parseCamTubeDeepLink(rawUrl: string | null | undefined): ParsedD
         return segment;
       }
     });
+  if (
+    parsed.protocol.toLowerCase() === 'com.camtube.webapp:' &&
+    pathSegments.length === 0 &&
+    parsed.hostname
+  ) {
+    pathSegments.push(parsed.hostname);
+  }
   const firstSeg = (pathSegments[0] || '').toLowerCase();
   const secondSeg = pathSegments[1] || '';
 
@@ -242,6 +249,13 @@ export function parseCamTubeDeepLink(rawUrl: string | null | undefined): ParsedD
     return {
       kind: 'search',
       query: queryParam.slice(0, 120),
+      rawUrl: normalizedUrl,
+    };
+  }
+  if (firstSeg === 'search' || firstSeg === 'results') {
+    return {
+      kind: 'search',
+      query: '',
       rawUrl: normalizedUrl,
     };
   }

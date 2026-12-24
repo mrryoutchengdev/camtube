@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="shortcut_shorts_short">Shorts</string>
+    <string name="shortcut_shorts_long">មើល Shorts</string>
+    <string name="shortcut_search_short">ស្វែងរក</string>
+    <string name="shortcut_search_long">ស្វែងរកវីដេអូ</string>
+    <string name="shortcut_subscriptions_short">ការជាវ</string>
+    <string name="shortcut_subscriptions_long">បើកការជាវ</string>
+</resources>

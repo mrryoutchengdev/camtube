@@ -241,7 +241,7 @@ function androidLegacyCssCompat(): Plugin {
 }
 
 export default defineConfig(() => {
-  let appVersion = '1.0.2';
+  let appVersion = '1.0.3';
   try {
     const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as {version?: unknown};
@@ -317,6 +317,26 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'Shorts',
+              short_name: 'Shorts',
+              url: '/shorts',
+              icons: [{src: '/icon-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+            {
+              name: 'ស្វែងរក',
+              short_name: 'ស្វែងរក',
+              url: '/search',
+              icons: [{src: '/icon-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+            {
+              name: 'ការជាវ',
+              short_name: 'ការជាវ',
+              url: '/subscriptions',
+              icons: [{src: '/icon-192x192.png', sizes: '192x192', type: 'image/png'}],
             },
           ],
         } as Partial<ManifestOptions> & {version: string},
